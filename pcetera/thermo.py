@@ -11,6 +11,7 @@ Each one is the free energy of a single transfer, written as a loss:
 
 Energies in kcal/mol, solution phase, 1 M standard state.
 Reference values (G of H+, e-, H., H- and the electrode's absolute potential) are always passed in, never defaulted.
+The one exception is H_REF, a cited table of relative values looked up by solvent.
 
 @author: Nathan Fong
 """
@@ -37,6 +38,15 @@ TO_KCAL = {"kcal/mol":  1.0,
            "kj/mol":    1 / CAL,
            "hartree":   HARTREE,
            "ev":        F}          # eV per molecule, numerically the same as F
+
+### H atom reference values per solvent, as printed in Agarwal et al., Chem. Rev. 2022, 122, 1-49, Table 1
+### dgf_h: dGf(H.) in solution (kcal/mol), e_h2: E(H+/H2) in V vs ref, the electrode that solvent's potentials are quoted against
+H_REF = {"water":  {"ref": "SHE",     "dgf_h": 52.8,  "e_h2":  0.0},
+         "mecn":   {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.028},
+         "dmso":   {"ref": "Fc+/Fc",  "dgf_h": 52.6,  "e_h2": -0.67},     # From a quasi-reversible wave, lower precision (Table 1 footnote)
+         "dmf":    {"ref": "Fc+/Fc",  "dgf_h": 52.3,  "e_h2": -0.662},
+         "meoh":   {"ref": "Fc+/Fc",  "dgf_h": 51.9,  "e_h2": -0.501},
+         "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343}}
 
 
 def to_kcal(value, unit):
@@ -71,3 +81,31 @@ def bdfe(g_xh, g_x, g_hatom):
 def hydricity(g_xh, g_xplus, g_hydride):
     """Hydricity of XH -> X+ + H-"""
     return _dg_loss(g_xh, g_xplus, g_hydride)
+
+
+def _h_ref(solvent):
+    """H_REF entry for a solvent, with a readable error if there isn't one"""
+    if solvent not in H_REF:
+        raise ValueError(f"no H atom reference values for '{solvent}' (options: {', '.join(H_REF)})")
+    return H_REF[solvent]
+
+
+def c_g(solvent):
+    """Square scheme constant C_G (kcal/mol) from the H_REF pair: C_G = dGf(H.) - F E(H+/H2)
+       BDFE = RT ln10 pKa + F E(X./X-) + C_G, with E on the electrode H_REF uses for that solvent"""
+    h = _h_ref(solvent)
+    return h["dgf_h"] - F * h["e_h2"]
+
+
+def e_vs_h2(pka_xh, e_red, solvent, ref):
+    """PCET potential of X. + H+ + e- -> XH vs the H+/H2 electrode in the same solvent (V)
+       From pKa(XH) and E(X./X-). ref is the electrode e_red is quoted against and has to be the one in H_REF"""
+    h = _h_ref(solvent)
+    if ref != h["ref"]:
+        raise ValueError(f"potentials in {solvent} have to be vs {h['ref']} to use these values, got '{ref}'")
+    return e_red + R * 298.15 * LN10 / F * pka_xh - h["e_h2"]   # H_REF values are at 298.15 K
+
+
+def bdfe_from_e_h2(e_h2, solvent):
+    """BDFE of XH from its PCET potential vs H+/H2 in the same solvent (Agarwal 2022, eq 18)"""
+    return F * e_h2 + _h_ref(solvent)["dgf_h"]
