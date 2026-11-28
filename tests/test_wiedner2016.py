@@ -1,0 +1,49 @@
+# -*- coding: utf-8 -*-
+"""
+Tests against Wiedner et al., Chem. Rev. 2016, 116, 8655
+
+MeCN, potentials vs Fc+/Fc, all on the Wiedner 2016 set (incl. its C_G of 53.6 for BDFEs)
+Pass mark 0.1 kcal/mol & 0.1 pKa units (half a printed unit, plus half for rows built on a rounded result)
+
+@author: Nathan Fong
+"""
+
+import pytest
+from pcetera import thermo
+
+W = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+
+
+### Check the Table 1 values that aren't stored (stored: 3.6, 103.6, 26.0)
+def test_table1():
+    assert thermo.c_g(W) == pytest.approx(53.6, abs=1e-9)                                   # H+ + e- -> H.
+    assert thermo.c_hyd(W) == pytest.approx(79.6, abs=1e-9)                                 # H+ + 2e- -> H-
+    assert thermo.c_hyd(W) + 2 * thermo.F * W["e_h2"] == pytest.approx(76.0, abs=1e-9)      # H2 -> H+ + H-
+
+
+### Check [HPt(EtXantphos)2]+ & the PtIII hydride (Schemes 10 & 11)
+def test_pt_hydride():
+    e_pt2_pt1, e_pt1_pt0, pka = -0.81, -0.97, 28.3
+    hyd = thermo.hydricity_from_pka(pka, e_pt1_pt0, e_pt2_pt1, W)
+    assert hyd == pytest.approx(77.2, abs=0.1)
+    assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_pt1_pt0, W), W) == pytest.approx(69.8, abs=0.1)
+
+    ### PtIII hydride, E(HPtIII/HPtII) = +0.23
+    bdfe_pt3 = thermo.bdfe_oxidized(hyd, 0.23, W)
+    assert bdfe_pt3 == pytest.approx(45.9, abs=0.1)
+    assert thermo.pka_from_bdfe(bdfe_pt3, e_pt2_pt1, W) == pytest.approx(8.0, abs=0.1)
+
+
+### Check HCo(dppe)2 & [HCo(dppe)2]+ (Scheme 15)
+def test_co_hydride():
+    e_co1_co0, e_co0_com1, e_co2_co1, pka = -1.56, -2.03, -0.70, 38.9
+    hyd = thermo.hydricity_from_pka(pka, e_co0_com1, e_co1_co0, W)
+    assert hyd == pytest.approx(49.9, abs=0.1)
+    assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_co0_com1, W), W) == pytest.approx(59.9, abs=0.1)
+
+    ### [HCo]+, E(HCoII/HCoI) = -1.16, loses H- to CoII
+    bdfe_co2 = thermo.bdfe_oxidized(hyd, -1.16, W)
+    pka_co2 = thermo.pka_from_bdfe(bdfe_co2, e_co1_co0, W)
+    assert bdfe_co2 == pytest.approx(50.7, abs=0.1)
+    assert pka_co2 == pytest.approx(24.2, abs=0.1)
+    assert thermo.hydricity_from_pka(pka_co2, e_co1_co0, e_co2_co1, W) == pytest.approx(60.5, abs=0.1)

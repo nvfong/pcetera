@@ -16,11 +16,19 @@ RTLN10 = thermo.R * 298.15 * thermo.LN10
 N_DRAWS = 200       # Random energy sets per loop test
 
 def _draw(rng):
-    """Return random G for 4 states of one molecule & the 4 particles, plus an electrode potential (V)"""
+    """Return random G for 5 states of one molecule & the 4 particles, plus an electrode potential (V)"""
     offset = rng.uniform(-1e6, 0)       # Up to ~1600 hartree (size of real total energies)
-    g = {s: offset + rng.uniform(-400, 400) for s in ("XH", "X-", "X.", "X+")}
+    g = {s: offset + rng.uniform(-400, 400) for s in ("XH", "X-", "X.", "X+", "XH.+")}
     p = {s: rng.uniform(-400, 400) for s in ("H+", "e-", "H.", "H-")}
     return g, p, rng.uniform(-5, 5)
+
+def _rand_h_ref(p, e_ref, rng):
+    """Return a made-up H_REF entry matching the particles & electrode of a draw"""
+    c_g = p["H."] - p["H+"] - p["e-"] + thermo.F * e_ref
+    e_h2 = rng.uniform(-1, 1)       # Any split of C_G into dGf(H.) & E(H+/H2)
+    return {"set": "made up", "solvent": "none", "ref": "none",
+            "dgf_h": c_g + thermo.F * e_h2, "e_h2": e_h2,
+            "dg_hminus": p["H-"] - p["H."] - p["e-"] + thermo.F * e_ref}
 
 def _quantities(g, p, e_ref):
     """Return pKa, E(X./X-), BDFE & hydricity of XH"""
@@ -113,3 +121,22 @@ def test_electron_convention():
             e_only = thermo.potential(g["X-"], g[ox], p["e-"] + delta, e_ref, n=n)
             assert both == pytest.approx(e, abs=1e-9)
             assert e_only == pytest.approx(e + delta / thermo.F, abs=1e-9)
+
+
+### Check H_REF routes (eq 18, square scheme backwards, Scheme 8, oxidized hydride) vs straight from G
+def test_h_ref_routes():
+    rng = random.Random(5)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        h = _rand_h_ref(p, e_ref, rng)
+        pka = thermo.pka(g["XH"], g["X-"], p["H+"])
+        e_red = thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1)     # E(X./X-)
+        e_xplus = thermo.potential(g["X."], g["X+"], p["e-"], e_ref, n=1)   # E(X+/X.)
+        e_xh = thermo.potential(g["XH"], g["XH.+"], p["e-"], e_ref, n=1)    # E(XH.+/XH)
+        bdfe = thermo.bdfe(g["XH"], g["X."], p["H."])
+        hyd = thermo.hydricity(g["XH"], g["X+"], p["H-"])
+
+        assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_red, h), h) == pytest.approx(bdfe, abs=1e-9)
+        assert thermo.pka_from_bdfe(bdfe, e_red, h) == pytest.approx(pka, abs=1e-9)
+        assert thermo.hydricity_from_pka(pka, e_red, e_xplus, h) == pytest.approx(hyd, abs=1e-9)
+        assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)

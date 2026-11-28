@@ -10,8 +10,9 @@ Each one is the free energy of a single transfer, written as a loss:
     hydricity:  XH  -> X+  + H-
 
 Energies in kcal/mol, solution phase, 1 M standard state.
-Reference values (G of H+, e-, H., H- and the electrode's absolute potential) are always passed in, never defaulted.
-The one exception is H_REF, a cited table of relative values looked up by solvent.
+Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
+H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
+Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 
 @author: Nathan Fong
 """
@@ -39,14 +40,20 @@ TO_KCAL = {"kcal/mol":  1.0,
            "hartree":   HARTREE,
            "ev":        F}          # eV per molecule, numerically the same as F
 
-### H atom reference values per solvent, as printed in Agarwal et al., Chem. Rev. 2022, 122, 1-49, Table 1
-### dgf_h: dGf(H.) in solution (kcal/mol), e_h2: E(H+/H2) in V vs ref, the electrode that solvent's potentials are quoted against
-H_REF = {"water":  {"ref": "SHE",     "dgf_h": 52.8,  "e_h2":  0.0},
-         "mecn":   {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.028},
-         "dmso":   {"ref": "Fc+/Fc",  "dgf_h": 52.6,  "e_h2": -0.67},     # From a quasi-reversible wave, lower precision (Table 1 footnote)
-         "dmf":    {"ref": "Fc+/Fc",  "dgf_h": 52.3,  "e_h2": -0.662},
-         "meoh":   {"ref": "Fc+/Fc",  "dgf_h": 51.9,  "e_h2": -0.501},
-         "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343}}
+### H+/H./H- reference values per set & solvent
+### ref: electrode for that solvent's potentials, dgf_h: dGf(H.) in solution (kcal/mol), e_h2: E(H+/H2) in V vs ref
+### dg_hminus: dG of H. + e- -> H- in kcal/mol (C_hyd - C_G), only in sets w/ hydride values
+T_REF = 298.15      # Temperature of all H_REF values (K)
+H_REF = {
+    # Agarwal et al., Chem. Rev. 2022, 122, 1-49, Table 1
+    "Agarwal 2022": {"water":  {"ref": "SHE",     "dgf_h": 52.8,  "e_h2":  0.0},
+                     "mecn":   {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.028},
+                     "dmso":   {"ref": "Fc+/Fc",  "dgf_h": 52.6,  "e_h2": -0.67},     # From a quasi-reversible wave, lower precision (Table 1 footnote)
+                     "dmf":    {"ref": "Fc+/Fc",  "dgf_h": 52.3,  "e_h2": -0.662},
+                     "meoh":   {"ref": "Fc+/Fc",  "dgf_h": 51.9,  "e_h2": -0.501},
+                     "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343}},
+    # Wiedner et al., Chem. Rev. 2016, 116, 8655, Table 1 (2H+ + 2e- -> H2 3.6, H2 -> 2H. 103.6, H. + e- -> H- 26.0)
+    "Wiedner 2016": {"mecn":   {"ref": "Fc+/Fc",  "dgf_h": 103.6 / 2,  "e_h2": -3.6 / (2 * F),  "dg_hminus": 26.0}}}
 
 
 def to_kcal(value, unit):
@@ -83,29 +90,50 @@ def hydricity(g_xh, g_xplus, g_hydride):
     return _dg_loss(g_xh, g_xplus, g_hydride)
 
 
-def _h_ref(solvent):
-    """H_REF entry for a solvent, with a readable error if there isn't one"""
-    if solvent not in H_REF:
-        raise ValueError(f"no H atom reference values for '{solvent}' (options: {', '.join(H_REF)})")
-    return H_REF[solvent]
+def get_h_ref(ref_set, solvent, ref):
+    """Return H_REF values of one set for a solvent, ref must be that set's electrode (no conversions)"""
+    if ref_set not in H_REF:
+        raise ValueError(f"unknown reference set '{ref_set}' (options: {', '.join(H_REF)})")
+    if solvent not in H_REF[ref_set]:
+        raise ValueError(f"no {ref_set} values for '{solvent}' (options: {', '.join(H_REF[ref_set])})")
+    h = H_REF[ref_set][solvent]
+    if ref != h["ref"]:
+        raise ValueError(f"{ref_set} potentials in {solvent} are vs {h['ref']}, got '{ref}'")
+    return dict(h, set=ref_set, solvent=solvent)
 
 
-def c_g(solvent):
-    """Square scheme constant C_G (kcal/mol) from the H_REF pair: C_G = dGf(H.) - F E(H+/H2)
-       BDFE = RT ln10 pKa + F E(X./X-) + C_G, with E on the electrode H_REF uses for that solvent"""
-    h = _h_ref(solvent)
+def c_g(h):
+    """Return C_G = dGf(H.) - F E(H+/H2), the free energy of H+ + e- -> H. (kcal/mol)"""
     return h["dgf_h"] - F * h["e_h2"]
 
 
-def e_vs_h2(pka_xh, e_red, solvent, ref):
-    """PCET potential of X. + H+ + e- -> XH vs the H+/H2 electrode in the same solvent (V)
-       From pKa(XH) and E(X./X-). ref is the electrode e_red is quoted against and has to be the one in H_REF"""
-    h = _h_ref(solvent)
-    if ref != h["ref"]:
-        raise ValueError(f"potentials in {solvent} have to be vs {h['ref']} to use these values, got '{ref}'")
-    return e_red + R * 298.15 * LN10 / F * pka_xh - h["e_h2"]   # H_REF values are at 298.15 K
+def c_hyd(h):
+    """Return C_hyd = C_G + dG(H. + e- -> H-), the free energy of H+ + 2e- -> H- (kcal/mol)"""
+    if "dg_hminus" not in h:
+        raise ValueError(f"no hydride values in {h['set']} for {h['solvent']}")
+    return c_g(h) + h["dg_hminus"]
 
 
-def bdfe_from_e_h2(e_h2, solvent):
-    """BDFE of XH from its PCET potential vs H+/H2 in the same solvent (Agarwal 2022, eq 18)"""
-    return F * e_h2 + _h_ref(solvent)["dgf_h"]
+def e_vs_h2(pka_xh, e_red, h):
+    """Return PCET potential of X. + H+ + e- -> XH vs H+/H2 in the same solvent (V), from pKa(XH) & E(X./X-)"""
+    return e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"]
+
+
+def bdfe_from_e_h2(e_h2, h):
+    """Return BDFE of XH from its PCET potential vs H+/H2 (Agarwal 2022, eq 18)"""
+    return F * e_h2 + h["dgf_h"]
+
+
+def pka_from_bdfe(bdfe_xh, e_red, h):
+    """Return pKa of XH from its BDFE & E(X./X-) (square scheme backwards)"""
+    return (bdfe_xh - F * e_red - c_g(h)) / (R * T_REF * LN10)
+
+
+def hydricity_from_pka(pka_xh, e_red, e_xplus, h):
+    """Return hydricity of XH from pKa(XH), e_red = E(X./X-) & e_xplus = E(X+/X.) (Wiedner 2016, Scheme 8)"""
+    return R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h)
+
+
+def bdfe_oxidized(hydricity_xh, e_xh, h):
+    """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
+    return hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h))
