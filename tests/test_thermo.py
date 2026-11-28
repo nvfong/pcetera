@@ -8,10 +8,26 @@ so they catch sign/bookkeeping errors
 @author: Nathan Fong
 """
 
+import random
 import pytest
 from pcetera import thermo
 
 RTLN10 = thermo.R * 298.15 * thermo.LN10
+N_DRAWS = 200       # Random energy sets per loop test
+
+def _draw(rng):
+    """Return random G for 4 states of one molecule & the 4 particles, plus an electrode potential (V)"""
+    offset = rng.uniform(-1e6, 0)       # Up to ~1600 hartree (size of real total energies)
+    g = {s: offset + rng.uniform(-400, 400) for s in ("XH", "X-", "X.", "X+")}
+    p = {s: rng.uniform(-400, 400) for s in ("H+", "e-", "H.", "H-")}
+    return g, p, rng.uniform(-5, 5)
+
+def _quantities(g, p, e_ref):
+    """Return pKa, E(X./X-), BDFE & hydricity of XH"""
+    return (thermo.pka(g["XH"], g["X-"], p["H+"]),
+            thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1),
+            thermo.bdfe(g["XH"], g["X."], p["H."]),
+            thermo.hydricity(g["XH"], g["X+"], p["H-"]))
 
 
 ### Derived constants against CODATA
@@ -40,35 +56,60 @@ def test_pka():
 ### Sign, n, reference electrode, electron free energy
 def test_potential():
     F = thermo.F
-    assert thermo.potential(0.0, F, 0.0, e_abs_ref=0.0) == pytest.approx(1.0)           # Red -> Ox costs F: +1 V
-    assert thermo.potential(0.0, F, 0.0, e_abs_ref=4.0) == pytest.approx(-3.0)          # Same couple vs a reference at 4 V
+    assert thermo.potential(0.0, F, 0.0, e_abs_ref=0.0, n=1) == pytest.approx(1.0)      # Red -> Ox costs F: +1 V
+    assert thermo.potential(0.0, F, 0.0, e_abs_ref=4.0, n=1) == pytest.approx(-3.0)     # Same couple vs a reference at 4 V
     assert thermo.potential(0.0, 2 * F, 0.0, e_abs_ref=0.0, n=2) == pytest.approx(1.0)
-    assert thermo.potential(0.0, F, -F, e_abs_ref=0.0) == pytest.approx(0.0)            # G(e-) counts like any other particle
+    assert thermo.potential(0.0, F, -F, e_abs_ref=0.0, n=1) == pytest.approx(0.0)       # G(e-) counts like any other particle
+    with pytest.raises(TypeError):
+        thermo.potential(0.0, 2 * F, 0.0, 0.0)      # n has no default
 
 
-### Square scheme: XH -> X- -> X. has to match XH -> X. directly
+### Check square scheme XH -> X- -> X. matches XH -> X. directly, for each random set
 def test_square_scheme_closes():
-    g = {"XH": 0.0, "X-": 290.0, "X.": 395.0}     # Node free energies
-    g_h, g_e, g_hatom = -270.0, -1.0, -310.0        # H+, e-, H.
-    e_ref = 4.0
+    rng = random.Random(1)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        pka = thermo.pka(g["XH"], g["X-"], p["H+"])
+        e = thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1)    # E(X./X-)
+        c_g = p["H."] - p["H+"] - p["e-"] + thermo.F * e_ref        # H+ + e- -> H. on this reference scale
 
-    pka = thermo.pka(g["XH"], g["X-"], g_h)
-    e = thermo.potential(g["X-"], g["X."], g_e, e_ref)   # E(X./X-)
-    c_g = g_hatom - g_h - g_e + thermo.F * e_ref         # H+ + e- -> H. on this reference scale
-
-    path = RTLN10 * pka + thermo.F * e + c_g
-    assert path == pytest.approx(thermo.bdfe(g["XH"], g["X."], g_hatom))
+        path = RTLN10 * pka + thermo.F * e + c_g
+        assert path == pytest.approx(thermo.bdfe(g["XH"], g["X."], p["H."]), abs=1e-9)
 
 
-### Usual hydricity cycle: lose H+, then 2 e-, then H+ + 2 e- -> H-
+### Check hydricity cycle (lose H+, then 2 e-, then H+ + 2 e- -> H-) matches XH -> X+ + H- directly
 def test_hydricity_cycle_closes():
-    g = {"XH": 0.0, "X-": 285.0, "X+": 420.0}     # Node free energies
-    g_h, g_e, g_hydride = -270.0, -1.0, -140.0      # H+, e-, H-
-    e_ref = 4.0
+    rng = random.Random(2)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        pka = thermo.pka(g["XH"], g["X-"], p["H+"])
+        e2 = thermo.potential(g["X-"], g["X+"], p["e-"], e_ref, n=2)       # E(X+/X-), 2 electrons
+        h_minus = p["H-"] - p["H+"] - 2 * p["e-"] + 2 * thermo.F * e_ref    # H+ + 2 e- -> H- on this reference scale
 
-    pka = thermo.pka(g["XH"], g["X-"], g_h)
-    e2 = thermo.potential(g["X-"], g["X+"], g_e, e_ref, n=2)     # E(X+/X-), 2 electrons
-    h_minus = g_hydride - g_h - 2 * g_e + 2 * thermo.F * e_ref   # H+ + 2 e- -> H- on this reference scale
+        path = RTLN10 * pka + 2 * thermo.F * e2 + h_minus
+        assert path == pytest.approx(thermo.hydricity(g["XH"], g["X+"], p["H-"]), abs=1e-9)
 
-    path = RTLN10 * pka + 2 * thermo.F * e2 + h_minus
-    assert path == pytest.approx(thermo.hydricity(g["XH"], g["X+"], g_hydride))
+
+### Shift all states of one molecule by the same amount & check no result changes
+def test_shift_all_states():
+    rng = random.Random(3)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        shift = rng.uniform(-1000, 1000)
+        g_shift = {s: v + shift for s, v in g.items()}
+        assert _quantities(g_shift, p, e_ref) == pytest.approx(_quantities(g, p, e_ref), abs=1e-9)
+
+
+### Shift G(e-) by delta & electrode by delta/F -> same E for n = 1 & 2
+### Shift only G(e-) -> E off by delta/F
+def test_electron_convention():
+    rng = random.Random(4)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        delta = rng.uniform(-5, 5)
+        for n, ox in [(1, "X."), (2, "X+")]:
+            e = thermo.potential(g["X-"], g[ox], p["e-"], e_ref, n=n)
+            both = thermo.potential(g["X-"], g[ox], p["e-"] + delta, e_ref + delta / thermo.F, n=n)
+            e_only = thermo.potential(g["X-"], g[ox], p["e-"] + delta, e_ref, n=n)
+            assert both == pytest.approx(e, abs=1e-9)
+            assert e_only == pytest.approx(e + delta / thermo.F, abs=1e-9)

@@ -67,7 +67,7 @@ def pka(g_acid, g_base, g_proton, temp=298.15):
     return _dg_loss(g_acid, g_base, g_proton) / (R * temp * LN10)
 
 
-def potential(g_red, g_ox, g_electron, e_abs_ref, n=1):
+def potential(g_red, g_ox, g_electron, e_abs_ref, n):
     """Reduction potential (V) of Ox/Red vs a reference electrode whose absolute potential is e_abs_ref (V)
        g_electron has to follow the same electron convention that e_abs_ref was derived with"""
     return _dg_loss(g_red, g_ox, g_electron, n) / (n * F) - e_abs_ref

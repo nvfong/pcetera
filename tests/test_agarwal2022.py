@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """
-Tests against Agarwal et al., Chem. Rev. 2022, 122, 1-49 (phase 1 gate, BDFE half)
+Tests against Agarwal et al., Chem. Rev. 2022, 122, 1-49
 
 Values kept as printed (strings), pass marks can follow the printed digits.
-The source rounded its coefficients (0.0592 V per pKa unit, 23.06). I do not, which
+The source rounded its coefficients (0.0592 V per pKa unit, 23.06). Not done here which
 makes D = 0.0592 - RT ln10/F = 0.0000407 V per pKa unit on top of the rounding.
 
 @author: Nathan Fong
