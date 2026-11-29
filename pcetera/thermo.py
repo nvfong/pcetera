@@ -65,28 +65,28 @@ def to_kcal(value, unit):
 
 
 def _dg_loss(g_start, g_end, g_particle, n=1):
-    """Free energy of start -> end + n particles"""
+    """Return free energy of start -> end + n particles"""
     return g_end + n * g_particle - g_start
 
 
 def pka(g_acid, g_base, g_proton, temp=298.15):
-    """pKa of XH -> X- + H+"""
+    """Return pKa of XH -> X- + H+"""
     return _dg_loss(g_acid, g_base, g_proton) / (R * temp * LN10)
 
 
 def potential(g_red, g_ox, g_electron, e_abs_ref, n):
-    """Reduction potential (V) of Ox/Red vs a reference electrode whose absolute potential is e_abs_ref (V)
-       g_electron has to follow the same electron convention that e_abs_ref was derived with"""
+    """Return reduction potential (V) of Ox/Red vs a reference electrode whose absolute potential is e_abs_ref (V)
+       g_electron & e_abs_ref must use the same electron convention"""
     return _dg_loss(g_red, g_ox, g_electron, n) / (n * F) - e_abs_ref
 
 
 def bdfe(g_xh, g_x, g_hatom):
-    """Bond dissociation free energy of XH -> X. + H."""
+    """Return bond dissociation free energy of XH -> X. + H."""
     return _dg_loss(g_xh, g_x, g_hatom)
 
 
 def hydricity(g_xh, g_xplus, g_hydride):
-    """Hydricity of XH -> X+ + H-"""
+    """Return hydricity of XH -> X+ + H-"""
     return _dg_loss(g_xh, g_xplus, g_hydride)
 
 

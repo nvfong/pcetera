@@ -17,7 +17,7 @@ MECN = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
 
 
 def _unit(printed):
-    """One unit in the last printed digit, e.g. '10.1' -> 0.1, '-0.674' -> 0.001, '66' -> 1"""
+    """Return one unit in the last printed digit, e.g. '10.1' -> 0.1, '-0.674' -> 0.001, '66' -> 1"""
     return 10.0 ** -len(printed.split(".")[1]) if "." in printed else 1.0
 
 
