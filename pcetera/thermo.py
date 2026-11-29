@@ -114,14 +114,14 @@ def c_hyd(h):
     return c_g(h) + h["dg_hminus"]
 
 
-def e_vs_h2(pka_xh, e_red, h):
+def e_vs_h2_from_pka(pka_xh, e_red, h):
     """Return PCET potential of X. + H+ + e- -> XH vs H+/H2 in the same solvent (V), from pKa(XH) & E(X./X-)"""
     return e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"]
 
 
-def bdfe_from_e_h2(e_h2, h):
+def bdfe_from_e_vs_h2(e_vs_h2, h):
     """Return BDFE of XH from its PCET potential vs H+/H2 (Agarwal 2022, eq 18)"""
-    return F * e_h2 + h["dgf_h"]
+    return F * e_vs_h2 + h["dgf_h"]
 
 
 def pka_from_bdfe(bdfe_xh, e_red, h):

@@ -39,25 +39,25 @@ ROWS = [("phenol",             "water", "SHE",     "0.79",   "10.0",  "1.38",  "
         ("4-aminophenol",      "dmso",  "Fc+/Fc",  "-1.060", "20.75", "0.839", "71.9"),   # Printed E vs H2 is a unit high either way
         ("H2NOH",              "water", "SHE",     "0.09",   "13.7",  "0.90",  "73.6")]
 
-@pytest.mark.parametrize("name, solvent, ref, e, pka, e_h2, bdfe", ROWS)
-def test_square_scheme_rows(name, solvent, ref, e, pka, e_h2, bdfe):
+@pytest.mark.parametrize("name, solvent, ref, e, pka, e_vs_h2, bdfe", ROWS)
+def test_square_scheme_rows(name, solvent, ref, e, pka, e_vs_h2, bdfe):
     h = thermo.get_h_ref("Agarwal 2022", solvent, ref)
     slack = D * float(pka)
-    e_h2_calc = thermo.e_vs_h2(float(pka), float(e), h)
-    assert e_h2_calc == pytest.approx(float(e_h2), abs=_unit(e_h2) + slack)
-    assert thermo.bdfe_from_e_h2(e_h2_calc, h) == pytest.approx(float(bdfe), abs=0.5 * _unit(bdfe) + thermo.F * slack)
+    e_vs_h2_calc = thermo.e_vs_h2_from_pka(float(pka), float(e), h)
+    assert e_vs_h2_calc == pytest.approx(float(e_vs_h2), abs=_unit(e_vs_h2) + slack)
+    assert thermo.bdfe_from_e_vs_h2(e_vs_h2_calc, h) == pytest.approx(float(bdfe), abs=0.5 * _unit(bdfe) + thermo.F * slack)
 
 
 ### Check TEMPOH in MeCN (Table 5), E vs H2 measured so eq 18 only
 def test_tempoh_eq18():
-    assert thermo.bdfe_from_e_h2(0.60, MECN) == pytest.approx(66.0, abs=0.5)
+    assert thermo.bdfe_from_e_vs_h2(0.60, MECN) == pytest.approx(66.0, abs=0.5)
 
 
 ### Check 2,4,6-tBu3-phenol in MeCN (Table 6) stays ~0.6 kcal/mol open
 ### pKa (28) extrapolated from DMSO & E (-0.67) back-calculated, vs measured E vs H2 of 0.99
 def test_open_loop_tbu3_mecn():
-    via_pka = thermo.bdfe_from_e_h2(thermo.e_vs_h2(28, -0.67, MECN), MECN)
-    measured = thermo.bdfe_from_e_h2(0.99, MECN)
+    via_pka = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(28, -0.67, MECN), MECN)
+    measured = thermo.bdfe_from_e_vs_h2(0.99, MECN)
     assert via_pka - measured == pytest.approx(0.56, abs=0.01)
 
 

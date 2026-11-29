@@ -26,7 +26,7 @@ def test_pt_hydride():
     e_pt2_pt1, e_pt1_pt0, pka = -0.81, -0.97, 28.3
     hyd = thermo.hydricity_from_pka(pka, e_pt1_pt0, e_pt2_pt1, W)
     assert hyd == pytest.approx(77.2, abs=0.1)
-    assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_pt1_pt0, W), W) == pytest.approx(69.8, abs=0.1)
+    assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_pt1_pt0, W), W) == pytest.approx(69.8, abs=0.1)
 
     ### PtIII hydride, E(HPtIII/HPtII) = +0.23
     bdfe_pt3 = thermo.bdfe_oxidized(hyd, 0.23, W)
@@ -39,7 +39,7 @@ def test_co_hydride():
     e_co1_co0, e_co0_com1, e_co2_co1, pka = -1.56, -2.03, -0.70, 38.9
     hyd = thermo.hydricity_from_pka(pka, e_co0_com1, e_co1_co0, W)
     assert hyd == pytest.approx(49.9, abs=0.1)
-    assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_co0_com1, W), W) == pytest.approx(59.9, abs=0.1)
+    assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_co0_com1, W), W) == pytest.approx(59.9, abs=0.1)
 
     ### [HCo]+, E(HCoII/HCoI) = -1.16, loses H- to CoII
     bdfe_co2 = thermo.bdfe_oxidized(hyd, -1.16, W)

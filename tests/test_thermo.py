@@ -136,7 +136,7 @@ def test_h_ref_routes():
         bdfe = thermo.bdfe(g["XH"], g["X."], p["H."])
         hyd = thermo.hydricity(g["XH"], g["X+"], p["H-"])
 
-        assert thermo.bdfe_from_e_h2(thermo.e_vs_h2(pka, e_red, h), h) == pytest.approx(bdfe, abs=1e-9)
+        assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, h), h) == pytest.approx(bdfe, abs=1e-9)
         assert thermo.pka_from_bdfe(bdfe, e_red, h) == pytest.approx(pka, abs=1e-9)
         assert thermo.hydricity_from_pka(pka, e_red, e_xplus, h) == pytest.approx(hyd, abs=1e-9)
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
