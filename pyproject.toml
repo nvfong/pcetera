@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pcetera"
+version = "0.1.0"
+description = "Solution-phase proton, electron, hydrogen-atom and hydride transfer thermochemistry"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Nathan Fong"}]
+requires-python = ">=3.11"
+
+[project.urls]
+Source = "https://github.com/nvfong/pcetera"
+
+[tool.setuptools]
+packages = ["pcetera"]
