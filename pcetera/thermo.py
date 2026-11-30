@@ -13,13 +13,14 @@ Energies in kcal/mol, solution phase, 1 M standard state.
 Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
-Routes refuse a result from another set or solvent (typed numbers, arrays & math on results aren't checked).
+Functions taking h refuse a result or on_set value from another set or solvent (plain numbers, arrays & math on results aren't checked).
 
 @author: Nathan Fong
 """
 
 ### Python modules to import
 import math
+import numbers
 
 
 ### Physical constants (2019 SI, exact except the hartree)
@@ -103,7 +104,7 @@ def get_h_ref(ref_set, solvent, ref):
     return dict(h, set=ref_set, solvent=solvent)
 
 
-### Class to mark route results w/ the set & solvent of their H_REF values
+### Class to mark results w/ the set & solvent of their H_REF values
 class RefValue(float):
     """Float w/ h_ref = (set, solvent), added by _mark"""
 
@@ -120,7 +121,17 @@ def _mark(value, h):
 def _check(value, h):
     """Raise ValueError if value is a RefValue from another set or solvent than h (h w/o a set not checked)"""
     if isinstance(value, RefValue) and "set" in h and value.h_ref != (h["set"], h["solvent"]):
-        raise ValueError(f"value from {value.h_ref[0]} in {value.h_ref[1]}, route uses {h['set']} in {h['solvent']}")
+        raise ValueError(f"value from {value.h_ref[0]} in {value.h_ref[1]}, h is {h['set']} in {h['solvent']}")
+
+
+def on_set(value, h):
+    """Return a typed value derived w/ h's set & solvent (e.g. a printed BDFE) as a RefValue"""
+    if "set" not in h:
+        raise ValueError("h has no set name (use get_h_ref)")
+    if not isinstance(value, numbers.Real):
+        raise ValueError(f"on_set takes one number, got {type(value).__name__}")
+    _check(value, h)
+    return _mark(float(value), h)
 
 
 def c_g(h):

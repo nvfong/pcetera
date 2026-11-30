@@ -126,8 +126,8 @@ def test_electron_convention():
             assert e_only == pytest.approx(e + delta / thermo.F, abs=1e-9)
 
 
-### Check H_REF routes (eq 18, square scheme backwards, Scheme 8, oxidized hydride) vs straight from G
-def test_h_ref_routes():
+### Check functions taking h (eq 18, square scheme backwards, Scheme 8, oxidized hydride) vs straight from G
+def test_h_ref_functions():
     rng = random.Random(5)
     for _ in range(N_DRAWS):
         g, p, e_ref = _draw(rng)
@@ -145,7 +145,7 @@ def test_h_ref_routes():
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
 
 
-### Check a route result keeps its value & set through copy & pickle
+### Check a result keeps its value & set through copy & pickle
 def test_copy_pickle():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     e = thermo.e_vs_h2_from_pka(38.9, -2.03, w)
@@ -161,3 +161,14 @@ def test_h_without_set():
     assert e == thermo.e_vs_h2_from_pka(38.9, -2.03, w) and not isinstance(e, thermo.RefValue)
     assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, w), own) == thermo.bdfe_from_e_vs_h2(e, w)
     assert thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, w), -1.16, own) == pytest.approx(50.7, abs=0.1)
+
+
+### Check on_set takes an int, refuses a list (same for an array) & an h w/o set
+def test_on_set_refuses():
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    v = thermo.on_set(60, w)
+    assert v == 60.0 and v.h_ref == ("Wiedner 2016", "mecn")
+    with pytest.raises(ValueError):
+        thermo.on_set([59.9, 69.8], w)
+    with pytest.raises(ValueError):
+        thermo.on_set(59.9, {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")})
