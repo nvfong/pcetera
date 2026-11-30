@@ -44,6 +44,7 @@ TO_KCAL = {"kcal/mol":  1.0,
 
 ### H+/H./H- reference values per set & solvent
 ### ref: electrode for that solvent's potentials, dgf_h: dGf(H.) in solution (kcal/mol), e_h2: E(H+/H2) in V vs ref
+### c_g: C_G in kcal/mol, only in sets that give C_G w/o dGf(H.) & E(H+/H2)
 ### dg_hminus: dG of H. + e- -> H- in kcal/mol (C_hyd - C_G), only in sets w/ hydride values
 T_REF = 298.15      # Temperature of all H_REF values (K)
 H_REF = {
@@ -55,7 +56,14 @@ H_REF = {
                      "meoh":   {"ref": "Fc+/Fc",  "dgf_h": 51.9,  "e_h2": -0.501},
                      "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343}},
     # Wiedner et al., Chem. Rev. 2016, 116, 8655, Table 1 (2H+ + 2e- -> H2 3.6, H2 -> 2H. 103.6, H. + e- -> H- 26.0)
-    "Wiedner 2016": {"mecn":   {"ref": "Fc+/Fc",  "dgf_h": 103.6 / 2,  "e_h2": -3.6 / (2 * F),  "dg_hminus": 26.0}}}
+    "Wiedner 2016": {"mecn":   {"ref": "Fc+/Fc",  "dgf_h": 103.6 / 2,  "e_h2": -3.6 / (2 * F),  "dg_hminus": 26.0}},
+    # Warren et al., Chem. Rev. 2010, 110, 6961, Table 1 (C_G only, water vs NHE as printed)
+    # Superseded by Agarwal 2022 (correction: Chem. Rev. 2022, 122, 1482), kept for values printed w/ these constants
+    "Warren 2010":  {"water":  {"ref": "NHE",     "c_g": 57.6},
+                     "mecn":   {"ref": "Fc+/Fc",  "c_g": 54.9},
+                     "dmso":   {"ref": "Fc+/Fc",  "c_g": 71.1},
+                     "dmf":    {"ref": "Fc+/Fc",  "c_g": 69.7},
+                     "meoh":   {"ref": "Fc+/Fc",  "c_g": 65.3}}}
 
 
 def to_kcal(value, unit):
@@ -135,7 +143,9 @@ def on_set(value, h):
 
 
 def c_g(h):
-    """Return C_G = dGf(H.) - F E(H+/H2), the free energy of H+ + e- -> H. (kcal/mol)"""
+    """Return C_G = dGf(H.) - F E(H+/H2), the free energy of H+ + e- -> H. (kcal/mol), or the stored C_G of a set w/ C_G only"""
+    if "c_g" in h:
+        return h["c_g"]
     return h["dgf_h"] - F * h["e_h2"]
 
 

@@ -82,7 +82,7 @@ def test_refuses():
     with pytest.raises(ValueError):
         thermo.get_h_ref("Agarwal 2022", "benzene", "SHE")
     with pytest.raises(ValueError):
-        thermo.get_h_ref("Warren 2010", "mecn", "Fc+/Fc")     # 2010 constants, superseded by Agarwal 2022
+        thermo.get_h_ref("made up", "mecn", "Fc+/Fc")
     with pytest.raises(ValueError):
         thermo.c_hyd(MECN)
     dmso_e_vs_h2 = thermo.e_vs_h2_from_pka(17.8, -0.674, thermo.get_h_ref("Agarwal 2022", "dmso", "Fc+/Fc"))   # 2,4,6-tBu3-phenol
