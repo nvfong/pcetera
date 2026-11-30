@@ -1,5 +1,7 @@
 # PCETera
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24669739.svg)](https://doi.org/10.5281/zenodo.24669739)
+
 PCET, et cetera! An open source toolkit for solution-phase proton, electron, hydrogen-atom and hydride transfer thermochemistry.
 
 PCETera turns solution free energies into pKa values, reduction potentials (E°), BDFEs and hydricities. Each one comes from the free energy of a single transfer:
@@ -94,9 +96,10 @@ Other functions in `thermo`:
 
 ## Citing
 
-There's no paper yet, since I am still very early on in development. If you would like to use PCETera, please cite the repository and version:
+There's no paper yet, since I am still very early on in development. If you would like to use PCETera, please cite the archived software release:
 
-    Nathan Fong, PCETera (version 0.1.0), https://github.com/nvfong/pcetera
+Fong, N. (2026). PCETera (version 0.1.0). Zenodo.
+https://doi.org/10.5281/zenodo.24669739
 
 along with the source of the reference set you used:
 
