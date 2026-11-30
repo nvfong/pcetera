@@ -74,3 +74,31 @@ def test_on_set():
         thermo.pka_from_bdfe(bdfe, -2.03, a)
     with pytest.raises(ValueError, match="value from"):
         thermo.on_set(bdfe, a)
+
+
+### Check BDFEs converted to Agarwal 2022 & back, from pKa & E (HCo(dppe)2, [HPt(EtXantphos)2]+) or from E vs H2
+def test_convert():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    for pka, e_red in [(38.9, -2.03), (28.3, -0.97)]:
+        bdfe_w = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, W), W)
+        bdfe_a = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, a), a)
+        assert thermo.convert_bdfe(bdfe_w, "pka", W, a) == pytest.approx(bdfe_a, abs=1e-9)
+        assert thermo.convert_bdfe(bdfe_a, "pka", a, W) == pytest.approx(bdfe_w, abs=1e-9)
+
+    bdfe_w = thermo.bdfe_from_e_vs_h2(0.30, W)
+    bdfe_a = thermo.bdfe_from_e_vs_h2(0.30, a)
+    assert (bdfe_w, bdfe_a) == pytest.approx((58.718, 58.918), abs=1e-3)
+    x = thermo.convert_bdfe(bdfe_w, "e_vs_h2", W, a)
+    assert x == pytest.approx(bdfe_a, abs=1e-9) and x.h_ref == ("Agarwal 2022", "mecn")
+    assert thermo.convert_bdfe(bdfe_a, "e_vs_h2", a, W) == pytest.approx(bdfe_w, abs=1e-9)
+
+
+### Check refusals: no word for how the BDFE was made, a word it doesn't know, a BDFE on Agarwal 2022 given as this set
+def test_convert_refuses():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    with pytest.raises(TypeError):
+        thermo.convert_bdfe(thermo.on_set(59.9, W), W, a)
+    with pytest.raises(KeyError):
+        thermo.convert_bdfe(thermo.on_set(59.9, W), "h2", W, a)
+    with pytest.raises(ValueError, match="value from"):
+        thermo.convert_bdfe(thermo.on_set(58.9, a), "pka", W, a)

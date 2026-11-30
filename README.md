@@ -26,9 +26,11 @@ Python 3.11 or newer, no other dependencies (at this time).
     cd pcetera
     pip install .
 
-OR
+OR (PyPI release)
 
-    pip install git+https://github.com/nvfong/pcetera
+    pip install pcetera
+
+note that the current PyPI release (0.1.0) does not include `convert_bdfe`.
 
 
 ## Usage
@@ -58,6 +60,10 @@ h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
 e = thermo.e_vs_h2_from_pka(10.0, 0.79, h)      # PCET potential vs H+/H2: 1.38 V
 thermo.bdfe_from_e_vs_h2(e, h)                  # BDFE: 84.7 kcal/mol
 
+# Convert the BDFE of phenol from Warren 2010 to Agarwal 2022 in water
+r = thermo.get_h_ref("Warren 2010", "water", "NHE")
+thermo.convert_bdfe(89.5, "pka", r, h)    # 84.7 kcal/mol
+
 # HCo(dppe)2 in acetonitrile (Wiedner 2016, Scheme 15): pKa 38.9, E(Co0/Co-I) = -2.03 V, E(CoI/Co0) = -1.56 V
 w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
 thermo.hydricity_from_pka(38.9, -2.03, -1.56, w)    # 49.9 kcal/mol
@@ -71,11 +77,14 @@ Other functions in `thermo`:
 
 - `on_set`: label a value taken from the literature with a reference set.
 - `pka_from_bdfe`: calculate a pKa from a BDFE and potential.
+- `convert_bdfe(bdfe, made_from, h_from, h_to)`: convert a BDFE between reference sets in the same solvent. `made_from` is `"pka"` or `"e_vs_h2"`.
+  - Use `made_from="pka"` for a BDFE calculated from a pKa and a potential, including one calculated using `e_vs_h2_from_pka` followed by `bdfe_from_e_vs_h2`.
+  - Use `made_from="e_vs_h2"` only for a BDFE calculated from a potential measured directly against H+/H2. Between `Wiedner 2016` and `Agarwal 2022` in acetonitrile, the wrong option shifts the result by 1.15 kcal/mol without raising an error.
 - `bdfe_oxidized`: calculate the BDFE of the oxidized species (Wiedner 2016).
 - `c_g`, `c_hyd`: access the reference constants.
 
 
-## Notes/Conventions (as of November 29th, 2026)
+## Notes/Conventions (as of November 30th, 2026)
 
 - Energies in kcal/mol, solution phase, 1 M standard state. Potentials in V.
 - Reference sets are treated as being at 298.15 K. `pka` takes a temperature while the reference pathways do not.
@@ -90,9 +99,10 @@ Other functions in `thermo`:
 | | acetonitrile (`mecn`), DMSO (`dmso`), DMF (`dmf`), methanol (`meoh`) | Fc+/Fc | |
 
 - The reference-set functions check the set and solvent of labeled values. Unlabeled numbers, arrays and arithmetic on results are not checked.
-- No electrode conversions (`get_h_ref` only accepts the electrode a set uses for that solvent).
+- No electrode conversions (`get_h_ref` only accepts the electrode a set uses for that solvent). In water, `convert_bdfe` treats the NHE of `Warren 2010` and the SHE of `Agarwal 2022` as equivalent, since both sources report the same potentials.
+- BDFE conversions involving `Warren 2010` require `made_from="pka"` and the same solvent. `Wiedner 2016` and `Agarwal 2022` in acetonitrile can be converted between in either direction using either `made_from` option. Hydricities won't be converted between reference sets.
 - Hydride reference constants are only available in `Wiedner 2016`. `hydricity_from_pka` and `bdfe_oxidized` require this set.
-- `Warren 2010` can be used with `pka_from_bdfe` and `on_set`, but not with the potential vs H2, BDFE-from-potential-vs-H2 or hydride pathways. (Use `Agarwal 2022` for those)
+- `Warren 2010` can be used with `pka_from_bdfe`, `on_set` and `convert_bdfe` (`"pka"` only), but not with the potential vs H2, BDFE-from-potential-vs-H2 or hydride pathways. (Use `Agarwal 2022` for those)
 
 ## Citing
 

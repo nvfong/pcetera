@@ -172,11 +172,12 @@ def bdfe_oxidized(hydricity_xh, e_xh, h):
     return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h)
 
 
-def convert_bdfe(bdfe_xh, h_from, h_to):
-    """Return BDFE of XH on h_to's set from its BDFE on h_from's set, made from pKa & E (same solvent)
-       h_from must be a set w/ C_G only (e.g. Warren 2010)"""
+def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
+    """Return BDFE of XH on h_to's set from its BDFE on h_from's set (same solvent)
+       made_from: "pka" (BDFE from pKa & E vs ref, also via e_vs_h2_from_pka) or "e_vs_h2" (BDFE from an E measured vs H+/H2)"""
     _check(bdfe_xh, h_from)
     if h_from["solvent"] != h_to["solvent"]:
         raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {h_to['solvent']}")
+    const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
-    return _mark(bdfe_xh - h_from["c_g"] + c_g(h_to), h_to)
+    return _mark(bdfe_xh - const(h_from) + const(h_to), h_to)
