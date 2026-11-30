@@ -53,7 +53,7 @@ def test_to_kcal():
     assert thermo.to_kcal(1.0, "hartree") == pytest.approx(627.5095, abs=1e-4)
     assert thermo.to_kcal(4.184, "kJ/mol") == pytest.approx(1.0)
     assert thermo.to_kcal(1.0, "eV") == pytest.approx(23.0605, abs=1e-4)
-    with pytest.raises(ValueError):
+    with pytest.raises(KeyError):
         thermo.to_kcal(1.0, "kelvin")
 
 
@@ -168,7 +168,7 @@ def test_on_set_refuses():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     v = thermo.on_set(60, w)
     assert v == 60.0 and v.h_ref == ("Wiedner 2016", "mecn")
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         thermo.on_set([59.9, 69.8], w)
-    with pytest.raises(ValueError):
+    with pytest.raises(KeyError):
         thermo.on_set(59.9, {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")})

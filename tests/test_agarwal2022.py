@@ -2,7 +2,7 @@
 """
 Tests against Agarwal et al., Chem. Rev. 2022, 122, 1-49
 
-Values kept as printed (strings), pass marks can follow the printed digits.
+Values kept as printed (strings), tolerances can follow the printed digits.
 The source rounded its coefficients (0.0592 V per pKa unit, 23.06). Not done here which
 makes D = 0.0592 - RT ln10/F = 0.0000407 V per pKa unit on top of the rounding.
 
@@ -79,11 +79,11 @@ def test_open_loop_tbu3_mecn():
 def test_refuses():
     with pytest.raises(ValueError):
         thermo.get_h_ref("Agarwal 2022", "dmso", "SHE")
-    with pytest.raises(ValueError):
+    with pytest.raises(KeyError):
         thermo.get_h_ref("Agarwal 2022", "benzene", "SHE")
-    with pytest.raises(ValueError):
+    with pytest.raises(KeyError):
         thermo.get_h_ref("made up", "mecn", "Fc+/Fc")
-    with pytest.raises(ValueError):
+    with pytest.raises(KeyError):
         thermo.c_hyd(MECN)
     dmso_e_vs_h2 = thermo.e_vs_h2_from_pka(17.8, -0.674, thermo.get_h_ref("Agarwal 2022", "dmso", "Fc+/Fc"))   # 2,4,6-tBu3-phenol
     with pytest.raises(ValueError):

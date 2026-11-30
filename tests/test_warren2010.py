@@ -38,8 +38,8 @@ ROWS = [("phenol",          "water", "NHE",     0.79,   10.0,  89.5),
 @pytest.mark.parametrize("name, solvent, ref, e, pka, bdfe", ROWS)
 def test_rows(name, solvent, ref, e, pka, bdfe):
     h = thermo.get_h_ref("Warren 2010", solvent, ref)
-    mark = (0.05 + (1.37 - RTLN10) * pka) / RTLN10
-    assert thermo.pka_from_bdfe(thermo.on_set(bdfe, h), e, h) == pytest.approx(pka, abs=mark)
+    tol = (0.05 + (1.37 - RTLN10) * pka) / RTLN10
+    assert thermo.pka_from_bdfe(thermo.on_set(bdfe, h), e, h) == pytest.approx(pka, abs=tol)
 
 
 ### Check refusals: a 2010 BDFE w/ Agarwal 2022 values, E vs H2 or a BDFE from one on this set (no dGf(H.) or E(H+/H2)), water vs SHE

@@ -20,7 +20,6 @@ Functions taking h refuse a result or on_set value from another set or solvent (
 
 ### Python modules to import
 import math
-import numbers
 
 
 ### Physical constants (2019 SI, exact except the hartree)
@@ -68,10 +67,7 @@ H_REF = {
 
 def to_kcal(value, unit):
     """Convert an energy (or numpy array of energies) to kcal/mol"""
-    unit = unit.lower()
-    if unit not in TO_KCAL:
-        raise ValueError(f"unknown energy unit '{unit}' (options: {', '.join(TO_KCAL)})")
-    return value * TO_KCAL[unit]
+    return value * TO_KCAL[unit.lower()]
 
 
 def _dg_loss(g_start, g_end, g_particle, n=1):
@@ -102,10 +98,6 @@ def hydricity(g_xh, g_xplus, g_hydride):
 
 def get_h_ref(ref_set, solvent, ref):
     """Return H_REF values of one set for a solvent, ref must be that set's electrode (no conversions)"""
-    if ref_set not in H_REF:
-        raise ValueError(f"unknown reference set '{ref_set}' (options: {', '.join(H_REF)})")
-    if solvent not in H_REF[ref_set]:
-        raise ValueError(f"no {ref_set} values for '{solvent}' (options: {', '.join(H_REF[ref_set])})")
     h = H_REF[ref_set][solvent]
     if ref != h["ref"]:
         raise ValueError(f"{ref_set} potentials in {solvent} are vs {h['ref']}, got '{ref}'")
@@ -114,7 +106,7 @@ def get_h_ref(ref_set, solvent, ref):
 
 ### Class to mark results w/ the set & solvent of their H_REF values
 class RefValue(float):
-    """Float w/ h_ref = (set, solvent), added by _mark"""
+    """Float w/ h_ref = (set, solvent)"""
 
 
 def _mark(value, h):
@@ -134,12 +126,10 @@ def _check(value, h):
 
 def on_set(value, h):
     """Return a typed value derived w/ h's set & solvent (e.g. a printed BDFE) as a RefValue"""
-    if "set" not in h:
-        raise ValueError("h has no set name (use get_h_ref)")
-    if not isinstance(value, numbers.Real):
-        raise ValueError(f"on_set takes one number, got {type(value).__name__}")
     _check(value, h)
-    return _mark(float(value), h)
+    x = RefValue(value)
+    x.h_ref = (h["set"], h["solvent"])
+    return x
 
 
 def c_g(h):
@@ -151,8 +141,6 @@ def c_g(h):
 
 def c_hyd(h):
     """Return C_hyd = C_G + dG(H. + e- -> H-), the free energy of H+ + 2e- -> H- (kcal/mol)"""
-    if "dg_hminus" not in h:
-        raise ValueError(f"no hydride values in {h['set']} for {h['solvent']}")
     return c_g(h) + h["dg_hminus"]
 
 

@@ -3,7 +3,7 @@
 Tests against Wiedner et al., Chem. Rev. 2016, 116, 8655
 
 MeCN, potentials vs Fc+/Fc, all on the Wiedner 2016 set (incl. its C_G of 53.6 for BDFEs)
-Pass mark 0.1 kcal/mol & 0.1 pKa units (half a printed unit, plus half for rows built on a rounded result)
+Tolerance 0.1 kcal/mol & 0.1 pKa units (half a printed unit, plus half for rows built on a rounded result)
 
 @author: Nathan Fong
 """
