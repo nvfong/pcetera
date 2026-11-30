@@ -8,6 +8,9 @@ so they catch sign/bookkeeping errors
 @author: Nathan Fong
 """
 
+### Python modules to import
+import copy
+import pickle
 import random
 import pytest
 from pcetera import thermo
@@ -140,3 +143,21 @@ def test_h_ref_routes():
         assert thermo.pka_from_bdfe(bdfe, e_red, h) == pytest.approx(pka, abs=1e-9)
         assert thermo.hydricity_from_pka(pka, e_red, e_xplus, h) == pytest.approx(hyd, abs=1e-9)
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
+
+
+### Check a route result keeps its value & set through copy & pickle
+def test_copy_pickle():
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    e = thermo.e_vs_h2_from_pka(38.9, -2.03, w)
+    for e2 in [copy.copy(e), copy.deepcopy(e), copy.deepcopy({"e": e})["e"], pickle.loads(pickle.dumps(e))]:
+        assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn")
+
+
+### Check an h w/o set & solvent (not from get_h_ref) still works, unmarked & unchecked
+def test_h_without_set():
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    own = {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")}
+    e = thermo.e_vs_h2_from_pka(38.9, -2.03, own)
+    assert e == thermo.e_vs_h2_from_pka(38.9, -2.03, w) and not isinstance(e, thermo.RefValue)
+    assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, w), own) == thermo.bdfe_from_e_vs_h2(e, w)
+    assert thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, w), -1.16, own) == pytest.approx(50.7, abs=0.1)

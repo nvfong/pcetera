@@ -47,3 +47,19 @@ def test_co_hydride():
     assert bdfe_co2 == pytest.approx(50.7, abs=0.1)
     assert pka_co2 == pytest.approx(24.2, abs=0.1)
     assert thermo.hydricity_from_pka(pka_co2, e_co1_co0, e_co2_co1, W) == pytest.approx(60.5, abs=0.1)
+
+
+### Check results on this set are refused by Agarwal 2022 routes (HCo(dppe)2 numbers)
+def test_refused_by_agarwal():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    e_co1_co0, e_co0_com1, pka = -1.56, -2.03, 38.9
+    e_vs_h2 = thermo.e_vs_h2_from_pka(pka, e_co0_com1, W)
+    hyd = thermo.hydricity_from_pka(pka, e_co0_com1, e_co1_co0, W)
+    with pytest.raises(ValueError, match="value from"):
+        thermo.bdfe_from_e_vs_h2(e_vs_h2, a)
+    with pytest.raises(ValueError, match="value from"):
+        thermo.pka_from_bdfe(thermo.bdfe_from_e_vs_h2(e_vs_h2, W), e_co0_com1, a)
+    with pytest.raises(ValueError, match="value from"):
+        thermo.pka_from_bdfe(thermo.bdfe_oxidized(hyd, -1.16, W), e_co1_co0, a)
+    with pytest.raises(ValueError, match="value from"):
+        thermo.bdfe_oxidized(hyd, -1.16, a)

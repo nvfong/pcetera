@@ -75,7 +75,7 @@ def test_open_loop_tbu3_mecn():
     assert via_pka - measured == pytest.approx(0.56, abs=0.01)
 
 
-### Check refusals: wrong electrode, unknown solvent or set, hydride constant from a set w/o one
+### Check refusals: wrong electrode, unknown solvent or set, hydride constant from a set w/o one, E vs H2 from another solvent
 def test_refuses():
     with pytest.raises(ValueError):
         thermo.get_h_ref("Agarwal 2022", "dmso", "SHE")
@@ -85,3 +85,6 @@ def test_refuses():
         thermo.get_h_ref("Warren 2010", "mecn", "Fc+/Fc")     # 2010 constants, superseded by Agarwal 2022
     with pytest.raises(ValueError):
         thermo.c_hyd(MECN)
+    dmso_e_vs_h2 = thermo.e_vs_h2_from_pka(17.8, -0.674, thermo.get_h_ref("Agarwal 2022", "dmso", "Fc+/Fc"))   # 2,4,6-tBu3-phenol
+    with pytest.raises(ValueError):
+        thermo.bdfe_from_e_vs_h2(dmso_e_vs_h2, MECN)

@@ -13,6 +13,7 @@ Energies in kcal/mol, solution phase, 1 M standard state.
 Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
+Routes refuse a result from another set or solvent (typed numbers, arrays & math on results aren't checked).
 
 @author: Nathan Fong
 """
@@ -102,6 +103,26 @@ def get_h_ref(ref_set, solvent, ref):
     return dict(h, set=ref_set, solvent=solvent)
 
 
+### Class to mark route results w/ the set & solvent of their H_REF values
+class RefValue(float):
+    """Float w/ h_ref = (set, solvent), added by _mark"""
+
+
+def _mark(value, h):
+    """Return value as a RefValue on h's set & solvent (arrays & h w/o a set returned as is)"""
+    if not isinstance(value, float) or "set" not in h:
+        return value
+    x = RefValue(value)
+    x.h_ref = (h["set"], h["solvent"])
+    return x
+
+
+def _check(value, h):
+    """Raise ValueError if value is a RefValue from another set or solvent than h (h w/o a set not checked)"""
+    if isinstance(value, RefValue) and "set" in h and value.h_ref != (h["set"], h["solvent"]):
+        raise ValueError(f"value from {value.h_ref[0]} in {value.h_ref[1]}, route uses {h['set']} in {h['solvent']}")
+
+
 def c_g(h):
     """Return C_G = dGf(H.) - F E(H+/H2), the free energy of H+ + e- -> H. (kcal/mol)"""
     return h["dgf_h"] - F * h["e_h2"]
@@ -116,24 +137,27 @@ def c_hyd(h):
 
 def e_vs_h2_from_pka(pka_xh, e_red, h):
     """Return PCET potential of X. + H+ + e- -> XH vs H+/H2 in the same solvent (V), from pKa(XH) & E(X./X-)"""
-    return e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"]
+    return _mark(e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"], h)
 
 
 def bdfe_from_e_vs_h2(e_vs_h2, h):
     """Return BDFE of XH from its PCET potential vs H+/H2 (Agarwal 2022, eq 18)"""
-    return F * e_vs_h2 + h["dgf_h"]
+    _check(e_vs_h2, h)
+    return _mark(F * e_vs_h2 + h["dgf_h"], h)
 
 
 def pka_from_bdfe(bdfe_xh, e_red, h):
     """Return pKa of XH from its BDFE & E(X./X-) (square scheme backwards)"""
+    _check(bdfe_xh, h)
     return (bdfe_xh - F * e_red - c_g(h)) / (R * T_REF * LN10)
 
 
 def hydricity_from_pka(pka_xh, e_red, e_xplus, h):
     """Return hydricity of XH from pKa(XH), e_red = E(X./X-) & e_xplus = E(X+/X.) (Wiedner 2016, Scheme 8)"""
-    return R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h)
+    return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), h)
 
 
 def bdfe_oxidized(hydricity_xh, e_xh, h):
     """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
-    return hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h))
+    _check(hydricity_xh, h)
+    return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h)
