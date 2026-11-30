@@ -11,7 +11,7 @@ PCETera turns solution free energies into pKa values, reduction potentials (E°)
     BDFE:       XH  -> X.  + H.
     hydricity:  XH  -> X+  + H-
 
-These quantities are often worked out by hand using constants that depend on the solvent, reference electrode and literature source. Mixing constants can shift results by several kcal/mol (the 2010 and 2022 Chem. Rev. compilations differ in C_G by about 2–5 kcal/mol depending on the solvent).
+These quantities are often worked out by hand using constants that depend on the solvent, reference electrode and literature source. Mixing constants can shift results by several kcal/mol (the 2010 and 2022 Chem. Rev. compilations differ in C_G by about 2-5 kcal/mol depending on the solvent).
 
 PCETera keeps track of the reference set and solvent of labeled values and checks for mismatches when they are used in reference-set calculations.
 

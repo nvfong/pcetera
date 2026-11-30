@@ -27,7 +27,7 @@ N_A =       6.02214076e23           # Avogadro constant (1/mol)
 K_B =       1.380649e-23            # Boltzmann constant (J/K)
 Q_E =       1.602176634e-19         # Elementary charge (C)
 CAL =       4.184                   # Thermochemical calorie (J)
-E_H =       4.3597447222071e-18     # Hartree energy (J), CODATA 2018
+E_H =       4.3597447222060e-18     # Hartree energy (J), CODATA 2022
 
 ### Derived constants in kcal/mol
 R =         N_A * K_B / (1000 * CAL)    # Gas constant, kcal/(mol K), ~0.0019872
@@ -170,3 +170,13 @@ def bdfe_oxidized(hydricity_xh, e_xh, h):
     """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
     _check(hydricity_xh, h)
     return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h)
+
+
+def convert_bdfe(bdfe_xh, h_from, h_to):
+    """Return BDFE of XH on h_to's set from its BDFE on h_from's set, made from pKa & E (same solvent)
+       h_from must be a set w/ C_G only (e.g. Warren 2010)"""
+    _check(bdfe_xh, h_from)
+    if h_from["solvent"] != h_to["solvent"]:
+        raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {h_to['solvent']}")
+    # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
+    return _mark(bdfe_xh - h_from["c_g"] + c_g(h_to), h_to)

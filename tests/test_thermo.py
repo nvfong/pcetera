@@ -45,7 +45,7 @@ def _quantities(g, p, e_ref):
 def test_constants():
     assert thermo.R * 4184 == pytest.approx(8.314462618, rel=1e-9)     # J/(mol K)
     assert thermo.F * 4184 == pytest.approx(96485.33212, rel=1e-9)     # C/mol
-    assert thermo.HARTREE == pytest.approx(627.5094740631, rel=1e-10)
+    assert thermo.HARTREE == pytest.approx(627.5094740629, rel=1e-10)
     assert RTLN10 == pytest.approx(1.36425, abs=1e-5)                   # The "1.37" in most papers
 
 

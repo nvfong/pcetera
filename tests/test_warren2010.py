@@ -53,3 +53,46 @@ def test_refuses():
         thermo.bdfe_from_e_vs_h2(1.38, w)
     with pytest.raises(ValueError):
         thermo.get_h_ref("Warren 2010", "water", "SHE")     # Stored as printed, no conversion
+
+
+### Rows w/ the same E & pKa in Agarwal 2022: name, solvent, pKa, BDFE 2010, BDFE 2022, Agarwal 2022 eq used
+### Eq 18 goes through E vs H2, eq 10 is 1.37 pKa + 23.06 E + C_G w/ C_G = 68 in DMSO
+CONVERTED = [("phenol",                 "water", 10.0,  89.5,  84.7,  18),
+             ("4-methoxyphenol",        "water", 10.1,  83.9,  79.0,  18),
+             ("4-nitrophenol",          "water",  7.1,  95.5,  90.6,  18),
+             ("hydroxylamine",          "water", 13.7,  78.4,  73.6,  18),
+             ("4-cyanophenol",          "water",  7.9,  94.3,  89.4,  18),
+             ("hexamethylbenzene",      "mecn",   2.0,  83.2,  81.0,  18),     # E & pKa of the radical cation
+             ("AcrH2",                  "mecn",   0.8,  67.0,  64.7,  18),     # E & pKa of the radical cation
+             ("FeII(H2bim)3",           "mecn",  17.5,  71.7,  69.4,  18),
+             ("(Py5)MnII(OH2)",         "mecn",  13.0,  77.0,  74.7,  18),
+             ("(dipic)RuII(tpyCO2H)",   "mecn",  18.5,  81.3,  79.0,  18),
+             ("indene",                 "dmso",  20.1,  76.7,  73.6,  10),
+             ("fluorene",               "dmso",  22.6,  77.4,  74.3,  10),
+             ("9,10-dihydroanthracene", "dmso",  30.1,  76.0,  72.9,  10),
+             ("xanthene",               "dmso",  30.0,  73.3,  70.2,  10),
+             ("PhNHNPh2",               "dmso",  24.5,  78.9,  75.8,  10),
+             ("[(LD)FeIIOH]2-",         "dmso",  25.0,  64.1,  60.9,  18)]
+
+### Check the 2010 BDFE converted to Agarwal 2022 gives the 2022 BDFE, marked w/ Agarwal 2022
+### Half a printed unit for each BDFE, plus 1.37 - 23.06 x 0.0592 per pKa unit (eq 18) or 0.05 (eq 10's C_G 68 vs 68.05 from Table 1)
+@pytest.mark.parametrize("name, solvent, pka, bdfe_2010, bdfe_2022, eq", CONVERTED)
+def test_convert(name, solvent, pka, bdfe_2010, bdfe_2022, eq):
+    w = thermo.get_h_ref("Warren 2010", solvent, "NHE" if solvent == "water" else "Fc+/Fc")
+    a = thermo.get_h_ref("Agarwal 2022", solvent, "SHE" if solvent == "water" else "Fc+/Fc")
+    tol = 0.10 + (0.05 if eq == 10 else (1.37 - 23.06 * 0.0592) * pka)
+    x = thermo.convert_bdfe(thermo.on_set(bdfe_2010, w), w, a)
+    assert x == pytest.approx(bdfe_2022, abs=tol)
+    assert x.h_ref == ("Agarwal 2022", solvent)
+
+
+### Check refusals: from a set w/ dGf(H.) & E(H+/H2), to another solvent, a 2022 BDFE given as 2010
+def test_convert_refuses():
+    w = thermo.get_h_ref("Warren 2010", "mecn", "Fc+/Fc")
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    with pytest.raises(KeyError):
+        thermo.convert_bdfe(69.4, thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc"), a)     # Could be from E vs H2
+    with pytest.raises(ValueError, match="h_from is in"):
+        thermo.convert_bdfe(77.4, thermo.get_h_ref("Warren 2010", "dmso", "Fc+/Fc"), a)     # Fluorene in DMSO
+    with pytest.raises(ValueError, match="value from"):
+        thermo.convert_bdfe(thermo.on_set(69.4, a), w, a)
