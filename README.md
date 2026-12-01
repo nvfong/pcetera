@@ -15,7 +15,7 @@ These quantities are often worked out by hand using constants that depend on the
 
 PCETera keeps track of the reference set and solvent of labeled values and checks for mismatches when they are used in reference-set calculations.
 
-PCETera is in early stage development. (0.1.0)
+PCETera is in early stage development. (0.2.0)
 
 
 ## Install
@@ -29,8 +29,6 @@ Python 3.11 or newer, no other dependencies (at this time).
 OR (PyPI release)
 
     pip install pcetera
-
-note that the current PyPI release (0.1.0) does not include `convert_bdfe`.
 
 
 ## Usage
@@ -108,7 +106,7 @@ Other functions in `thermo`:
 
 There's no paper yet, since I am still very early on in development. If you would like to use PCETera, please cite the archived software release:
 
-Fong, N. (2026). PCETera (version 0.1.0). Zenodo.
+Fong, N. (2026). PCETera (version 0.2.0). Zenodo.
 https://doi.org/10.5281/zenodo.24669739
 
 along with the source of the reference set you used:
