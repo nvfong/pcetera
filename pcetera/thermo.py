@@ -191,3 +191,9 @@ def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
     """Return E of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
     h_plus = 10.0 ** -ph
     return e_xh + R * T_REF * LN10 / F * math.log10((h_plus + 10.0 ** -pka_xh) / (h_plus + 10.0 ** -pka_xhplus))
+
+
+def e_at_ph_from_e_vs_h2(e_vs_h2, pka_xh2, ph):
+    """Return E of X. + H+ + e- -> XH at a pH (V vs SHE, water) from its E vs H+/H2 & pKa(XH2+)"""
+    h_plus = 10.0 ** -ph
+    return e_vs_h2 - R * T_REF * LN10 / F * (ph - math.log10((h_plus + 10.0 ** -pka_xh2) / 10.0 ** -pka_xh2))

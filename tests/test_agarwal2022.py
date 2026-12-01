@@ -156,3 +156,11 @@ def test_table24_ru_ph():
     assert thermo.e_at_ph(1.02, 10.3, 0.85, 0.85) == pytest.approx(1.02 - rtln10 * math.log10(2), abs=1e-6)
     assert thermo.e_at_ph(1.02, 10.3, 0.85, 7) + rtln10 * 7 == pytest.approx(1.07, abs=0.005 + D * 0.85)
     assert thermo.e_at_ph(1.02, 10.3, 0.85, 14) == pytest.approx(0.46, abs=0.005 + D * 10.3)
+
+
+### Check the RuIV/RuIII couple at a pH from 1.15 (E vs H2 of RuIV=O + H+ + e- -> RuIII-OH) & pKa(RuIII-OH2) 0.85
+### pH 7 -> 1.15 - RT ln10/F x 7, pH 0.85 -> half the RuIII as RuIII-OH2, RT ln10/F x log 2 above 1.15 - RT ln10/F x 0.85
+def test_table24_ru_ph_upper():
+    rtln10 = thermo.R * 298.15 * thermo.LN10 / thermo.F     # V per pH unit
+    assert thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, 7) == pytest.approx(1.15 - rtln10 * 7, abs=1e-6)
+    assert thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, 0.85) == pytest.approx(1.15 - rtln10 * 0.85 + rtln10 * math.log10(2), abs=1e-6)
