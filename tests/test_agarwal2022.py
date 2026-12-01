@@ -9,6 +9,7 @@ makes D = 0.0592 - RT ln10/F = 0.0000407 V per pKa unit on top of the rounding.
 @author: Nathan Fong
 """
 
+import math
 import pytest
 from pcetera import thermo
 
@@ -145,3 +146,13 @@ def test_table24_ru():
         assert e_vs_h2 == pytest.approx(1.07, abs=0.005 + slack)
         assert thermo.bdfe_from_e_vs_h2(e_vs_h2, h) == pytest.approx(77.5, abs=0.05 + thermo.F * slack)
     assert thermo.bdfe_from_e_vs_h2(1.15, h) == pytest.approx(79.3, abs=0.05)
+
+
+### Check the RuIII/RuII couple of the same complex at a pH from 1.02, pKa(RuII-OH2) 10.3 & pKa(RuIII-OH2) 0.85
+### pH 0.85 -> half the RuIII as RuIII-OH, RT ln10/F x log 2 below 1.02
+### pH 7 plus RT ln10/F x 7 -> E vs H2 (1.07), pH 14 -> the hydroxo couple (0.46)
+def test_table24_ru_ph():
+    rtln10 = thermo.R * 298.15 * thermo.LN10 / thermo.F     # V per pH unit
+    assert thermo.e_at_ph(1.02, 10.3, 0.85, 0.85) == pytest.approx(1.02 - rtln10 * math.log10(2), abs=1e-6)
+    assert thermo.e_at_ph(1.02, 10.3, 0.85, 7) + rtln10 * 7 == pytest.approx(1.07, abs=0.005 + D * 0.85)
+    assert thermo.e_at_ph(1.02, 10.3, 0.85, 14) == pytest.approx(0.46, abs=0.005 + D * 10.3)

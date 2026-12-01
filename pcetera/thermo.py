@@ -185,3 +185,9 @@ def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
     const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
     return _mark(bdfe_xh - const(h_from) + const(h_to), h_to, made_from)
+
+
+def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
+    """Return E of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
+    h_plus = 10.0 ** -ph
+    return e_xh + R * T_REF * LN10 / F * math.log10((h_plus + 10.0 ** -pka_xh) / (h_plus + 10.0 ** -pka_xhplus))
