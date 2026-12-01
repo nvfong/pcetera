@@ -88,3 +88,60 @@ def test_refuses():
     dmso_e_vs_h2 = thermo.e_vs_h2_from_pka(17.8, -0.674, thermo.get_h_ref("Agarwal 2022", "dmso", "Fc+/Fc"))   # 2,4,6-tBu3-phenol
     with pytest.raises(ValueError):
         thermo.bdfe_from_e_vs_h2(dmso_e_vs_h2, MECN)
+
+
+### Table 22, MeCN (V vs Fc+/Fc): oxidant or reductant, E, base or acid, pKa of baseH+ or acid, E vs H2, BDFE_eff
+TABLE22 = [("N(4-MeO-C6H4)3.+",             "0.16",  "pyridine",            "12.53", "0.93",  "73.4"),
+           ("N(4-MeO-C6H4)3.+",             "0.16",  "2,6-Me2-pyridine",    "14.13", "1.02",  "75.6"),
+           ("N(4-MeO-C6H4)3.+",             "0.16",  "4-NH2-pyridine",      "17.62", "1.23",  "80.4"),
+           ("N(4-MeO-C6H4)3.+",             "0.16",  "acetate",             "23.51", "1.58",  "88.4"),
+           ("N(4-Me-C6H4)3.+",              "0.38",  "pyridine",            "12.53", "1.15",  "78.5"),
+           ("N(4-Me-C6H4)3.+",              "0.38",  "2,6-Me2-pyridine",    "14.13", "1.24",  "80.7"),
+           ("N(4-Br-C6H4)3.+",              "0.67",  "pyridine",            "12.53", "1.44",  "85.2"),
+           ("N(4-Br-C6H4)3.+",              "0.67",  "2,6-Me2-pyridine",    "14.13", "1.53",  "87.4"),
+           ("N(2,4-Br2-C6H4)3.+",           "1.14",  "pyridine",            "12.53", "1.91",  "96.0"),
+           ("Cp2Fe+",                       "0",     "pyridine",            "12.53", "0.770", "69.8"),
+           ("Cp2Fe+",                       "0",     "2,6-Me2-pyridine",    "14.13", "0.864", "71.9"),
+           ("[Fe(bpy)3]3+",                 "0.70",  "pyridine",            "12.53", "1.47",  "85.9"),
+           ("[Fe(bpy)3]3+",                 "0.70",  "2,6-Me2-pyridine",    "14.13", "1.56",  "88.1"),
+           ("*IrIII(dF(CF3)ppy)2(dtbbpy)",  "0.95",  "4-N(Me)2-pyridine",   "17.95", "2.04",  "99.1"),     # * = excited state (footnote e)
+           ("*IrIII(dF(CF3)ppy)2(dtbbpy)",  "0.95",  "benzoate",            "21.51", "2.25",  "103.9"),
+           ("*IrIII(dF(CF3)ppy)2(bpy)",     "1.04",  "4-N(Me)2-pyridine",   "17.95", "2.13",  "101.1"),
+           ("*IrIII(dF(CF3)ppy)2(bpy)",     "1.04",  "benzoate",            "21.51", "2.34",  "106.0"),
+           # Reductant / acid
+           ("*IrIII(ppy)3",                 "-2.13", "pTSA",                "8.6",   "-1.59", "15.3"),
+           ("*IrIII((dF)ppy)3",             "-1.92", "pTSA",                "8.6",   "-1.38", "20.1"),
+           ("*IrIII(d(OMe)ppy)3",           "-2.28", "NMe3H+",              "17.61", "-1.21", "24.1"),
+           ("*IrIII(d(OMe)ppy)3",           "-2.28", "NEt3H+",              "18.5",  "-1.16", "25.3"),
+           ("[Ru(bpy)3]+",                  "-1.71", "pTSA",                "8.6",   "-1.17", "25.0"),     # From SCE (footnote g)
+           ("[Ru(bpy)3]+",                  "-1.71", "NMe3H+",              "17.61", "-0.64", "37.3"),
+           ("[Ru(bpy)3]+",                  "-1.71", "NEt3H+",              "18.5",  "-0.59", "38.5"),
+           ("[Ru(bpy)3]+",                  "-1.71", "benzoic acid",        "21.51", "-0.41", "42.6"),
+           ("[Ru(bpy)3]+",                  "-1.71", "acetic acid",         "23.51", "-0.29", "45.3"),
+           ("Ir(ppy)2(dtbbpy)",             "-1.89", "2,6-Me2-pyridinium",  "14.13", "-1.03", "28.4"),
+           ("Ir(ppy)2(dtbbpy)",             "-1.89", "NMe3H+",              "17.61", "-0.82", "33.1"),
+           ("(C5Me5)2Fe",                   "-0.51", "pyridinium",          "12.53", "0.26",  "58.0"),
+           ("Cp2Fe",                        "0",     "pyridinium",          "12.53", "0.770", "69.8"),
+           ("Cp2Fe",                        "0",     "acetic acid",         "23.51", "1.420", "84.7")]
+
+### Check E vs H2 & BDFE_eff of each pair from E & pKa
+### Half a printed unit, plus D per pKa unit (F x D for BDFE_eff)
+@pytest.mark.parametrize("ox_red, e, base_acid, pka, e_vs_h2, bdfe", TABLE22)
+def test_table22(ox_red, e, base_acid, pka, e_vs_h2, bdfe):
+    slack = D * float(pka)
+    e_vs_h2_calc = thermo.e_vs_h2_from_pka(float(pka), float(e), MECN)
+    assert e_vs_h2_calc == pytest.approx(float(e_vs_h2), abs=0.5 * _unit(e_vs_h2) + slack)
+    assert thermo.bdfe_from_e_vs_h2(e_vs_h2_calc, MECN) == pytest.approx(float(bdfe), abs=0.5 * _unit(bdfe) + thermo.F * slack)
+
+
+### Check Table 24, [(bpy)2pyRuIIOH2]2+ in water (V vs SHE): E vs H2 1.07 & BDFE 77.5 both ways around the square
+### Then [(bpy)2pyRuIIIOH]2+ from its printed E vs H2, 1.15 -> 79.3
+def test_table24_ru():
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    for e, pka in [(1.02, 0.85),        # E(RuIII-OH2/RuII-OH2), pKa(RuIII-OH2)
+                   (0.46, 10.3)]:       # E(RuIII-OH/RuII-OH), pKa(RuII-OH2)
+        slack = D * pka
+        e_vs_h2 = thermo.e_vs_h2_from_pka(pka, e, h)
+        assert e_vs_h2 == pytest.approx(1.07, abs=0.005 + slack)
+        assert thermo.bdfe_from_e_vs_h2(e_vs_h2, h) == pytest.approx(77.5, abs=0.05 + thermo.F * slack)
+    assert thermo.bdfe_from_e_vs_h2(1.15, h) == pytest.approx(79.3, abs=0.05)
