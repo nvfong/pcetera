@@ -145,12 +145,12 @@ def test_h_ref_functions():
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
 
 
-### Check a result keeps its value & set through copy & pickle
+### Check a result keeps its value, set & made_from through copy & pickle
 def test_copy_pickle():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     e = thermo.e_vs_h2_from_pka(38.9, -2.03, w)
     for e2 in [copy.copy(e), copy.deepcopy(e), copy.deepcopy({"e": e})["e"], pickle.loads(pickle.dumps(e))]:
-        assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn")
+        assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn") and e2.made_from == "pka"
 
 
 ### Check an h w/o set & solvent (not from get_h_ref) still works, unmarked & unchecked

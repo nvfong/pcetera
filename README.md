@@ -79,7 +79,7 @@ Other functions in `thermo`:
 - `pka_from_bdfe`: calculate a pKa from a BDFE and potential.
 - `convert_bdfe(bdfe, made_from, h_from, h_to)`: convert a BDFE between reference sets in the same solvent. `made_from` is `"pka"` or `"e_vs_h2"`.
   - Use `made_from="pka"` for a BDFE calculated from a pKa and a potential, including one calculated using `e_vs_h2_from_pka` followed by `bdfe_from_e_vs_h2`.
-  - Use `made_from="e_vs_h2"` only for a BDFE calculated from a potential measured directly against H+/H2. Between `Wiedner 2016` and `Agarwal 2022` in acetonitrile, the wrong option shifts the result by 1.15 kcal/mol without raising an error.
+  - Use `made_from="e_vs_h2"` only for a BDFE calculated from a potential measured directly against H+/H2. A BDFE calculated by PCETera from a pKa and a potential raises a `ValueError` if this option is used. For manually entered BDFEs or one calculated from a manually entered potential, the wrong option can shift the result without raising an error (by 1.15 kcal/mol between `Wiedner 2016` and `Agarwal 2022` in acetonitrile).
 - `bdfe_oxidized`: calculate the BDFE of the oxidized species (Wiedner 2016).
 - `c_g`, `c_hyd`: access the reference constants.
 
@@ -98,9 +98,9 @@ Other functions in `thermo`:
 | `"Warren 2010"` | water (`water`) | NHE | Warren, Tronic & Mayer, Chem. Rev. 2010, 110, 6961, Table 1 |
 | | acetonitrile (`mecn`), DMSO (`dmso`), DMF (`dmf`), methanol (`meoh`) | Fc+/Fc | |
 
-- The reference-set functions check the set and solvent of labeled values. Unlabeled numbers, arrays and arithmetic on results are not checked.
+- The reference-set functions check the set and solvent of labeled values. Unlabeled numbers, arrays and arithmetic on results are not checked. `convert_bdfe` also checks the calculation pathway when it is known.
 - No electrode conversions (`get_h_ref` only accepts the electrode a set uses for that solvent). In water, `convert_bdfe` treats the NHE of `Warren 2010` and the SHE of `Agarwal 2022` as equivalent, since both sources report the same potentials.
-- BDFE conversions involving `Warren 2010` require `made_from="pka"` and the same solvent. `Wiedner 2016` and `Agarwal 2022` in acetonitrile can be converted between in either direction using either `made_from` option. Hydricities won't be converted between reference sets.
+- BDFE conversions involving `Warren 2010` require `made_from="pka"` and the same solvent. `Wiedner 2016` and `Agarwal 2022` in acetonitrile can be converted between in either direction using either `made_from` option (subject to the calculation pathway restrictions described above). Hydricities won't be converted between reference sets.
 - Hydride reference constants are only available in `Wiedner 2016`. `hydricity_from_pka` and `bdfe_oxidized` require this set.
 - `Warren 2010` can be used with `pka_from_bdfe`, `on_set` and `convert_bdfe` (`"pka"` only), but not with the potential vs H2, BDFE-from-potential-vs-H2 or hydride pathways. (Use `Agarwal 2022` for those)
 

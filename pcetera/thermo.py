@@ -104,17 +104,18 @@ def get_h_ref(ref_set, solvent, ref):
     return dict(h, set=ref_set, solvent=solvent)
 
 
-### Class to mark results w/ the set & solvent of their H_REF values
+### Class to mark results w/ the set & solvent of their H_REF values, & how they were made if known
 class RefValue(float):
-    """Float w/ h_ref = (set, solvent)"""
+    """Float w/ h_ref = (set, solvent) & made_from ("pka", "e_vs_h2" or None)"""
 
 
-def _mark(value, h):
-    """Return value as a RefValue on h's set & solvent (arrays & h w/o a set returned as is)"""
+def _mark(value, h, made_from=None):
+    """Return value as a RefValue on h's set & solvent w/ made_from (arrays & h w/o a set returned as is)"""
     if not isinstance(value, float) or "set" not in h:
         return value
     x = RefValue(value)
     x.h_ref = (h["set"], h["solvent"])
+    x.made_from = made_from
     return x
 
 
@@ -129,6 +130,7 @@ def on_set(value, h):
     _check(value, h)
     x = RefValue(value)
     x.h_ref = (h["set"], h["solvent"])
+    x.made_from = getattr(value, "made_from", None)
     return x
 
 
@@ -146,13 +148,13 @@ def c_hyd(h):
 
 def e_vs_h2_from_pka(pka_xh, e_red, h):
     """Return PCET potential of X. + H+ + e- -> XH vs H+/H2 in the same solvent (V), from pKa(XH) & E(X./X-)"""
-    return _mark(e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"], h)
+    return _mark(e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"], h, "pka")
 
 
 def bdfe_from_e_vs_h2(e_vs_h2, h):
     """Return BDFE of XH from its PCET potential vs H+/H2 (Agarwal 2022, eq 18)"""
     _check(e_vs_h2, h)
-    return _mark(F * e_vs_h2 + h["dgf_h"], h)
+    return _mark(F * e_vs_h2 + h["dgf_h"], h, getattr(e_vs_h2, "made_from", None))
 
 
 def pka_from_bdfe(bdfe_xh, e_red, h):
@@ -163,13 +165,13 @@ def pka_from_bdfe(bdfe_xh, e_red, h):
 
 def hydricity_from_pka(pka_xh, e_red, e_xplus, h):
     """Return hydricity of XH from pKa(XH), e_red = E(X./X-) & e_xplus = E(X+/X.) (Wiedner 2016, Scheme 8)"""
-    return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), h)
+    return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), h, "pka")
 
 
 def bdfe_oxidized(hydricity_xh, e_xh, h):
     """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
     _check(hydricity_xh, h)
-    return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h)
+    return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h, getattr(hydricity_xh, "made_from", None))
 
 
 def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
@@ -178,6 +180,8 @@ def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
     _check(bdfe_xh, h_from)
     if h_from["solvent"] != h_to["solvent"]:
         raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {h_to['solvent']}")
+    if getattr(bdfe_xh, "made_from", None) not in (None, made_from):
+        raise ValueError(f"value made from {bdfe_xh.made_from}, not {made_from}")
     const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
-    return _mark(bdfe_xh - const(h_from) + const(h_to), h_to)
+    return _mark(bdfe_xh - const(h_from) + const(h_to), h_to, made_from)

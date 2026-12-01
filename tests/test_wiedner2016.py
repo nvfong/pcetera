@@ -102,3 +102,24 @@ def test_convert_refuses():
         thermo.convert_bdfe(thermo.on_set(59.9, W), "h2", W, a)
     with pytest.raises(ValueError, match="value from"):
         thermo.convert_bdfe(thermo.on_set(58.9, a), "pka", W, a)
+
+
+### Check a BDFE made here from pKa & E (eq 18 or the oxidized hydride) refuses "e_vs_h2", also after on_set
+### & a typed BDFE, or one from a typed E vs H2, takes either word, then keeps the one it was converted with
+def test_convert_made_from():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(12.53, 0.0, W), W)     # Cp2Fe+ & pyridine
+    bdfe_ox = thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, W), -1.16, W)     # [HCo(dppe)2]+
+    for x in (bdfe, bdfe_ox, thermo.on_set(bdfe, W)):
+        with pytest.raises(ValueError, match="made from pka"):
+            thermo.convert_bdfe(x, "e_vs_h2", W, a)
+    assert bdfe == pytest.approx(70.69, abs=0.005)
+    assert thermo.convert_bdfe(bdfe, "pka", W, a) == pytest.approx(69.74, abs=0.005)
+    assert thermo.convert_bdfe(bdfe_ox, "pka", W, a) == pytest.approx(bdfe_ox + thermo.c_g(a) - thermo.c_g(W), abs=1e-9)
+
+    for x in (59.9, thermo.on_set(59.9, W), thermo.bdfe_from_e_vs_h2(0.30, W)):
+        assert thermo.convert_bdfe(x, "pka", W, a) == pytest.approx(x + thermo.c_g(a) - thermo.c_g(W), abs=1e-9)
+        y = thermo.convert_bdfe(x, "e_vs_h2", W, a)
+        assert y == pytest.approx(x + 0.2, abs=1e-9)
+        with pytest.raises(ValueError, match="made from e_vs_h2"):
+            thermo.convert_bdfe(y, "pka", a, W)
