@@ -16,5 +16,5 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
-      - run: python -m pip install . pytest
+      - run: python -m pip install ".[plot]" pytest
       - run: pytest

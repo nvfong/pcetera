@@ -12,6 +12,9 @@ license-files = ["LICENSE"]
 authors = [{name = "Nathan Fong"}]
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+plot = ["matplotlib"]
+
 [project.urls]
 Source = "https://github.com/nvfong/pcetera"
 

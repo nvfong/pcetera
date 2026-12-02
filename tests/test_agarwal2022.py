@@ -189,3 +189,25 @@ def test_table24_ru_forms(ph, e, form):
              "RuIII-OH":   (dg_iii, 1, 1),
              "RuIV=O":     (dg_iii + thermo.F * 1.15, 2, 2)}
     assert thermo.form_present(forms, e, ph) == form
+
+
+### Check the drawn E vs pH lines of the same complex (pH 0 to 14 every 0.01, V vs SHE)
+### Each line at every drawn pH -> e_at_ph(1.02, 10.3, 0.85) or e_at_ph_from_e_vs_h2(1.15, 0.85) by its label
+def test_table24_ru_diagram():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    from pcetera import plot
+    ph = [i / 100 for i in range(1401)]
+    fig = plot.plot_e_ph({"RuIV/RuIII":  lambda x: thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, x),
+                          "RuIII/RuII":  lambda x: thermo.e_at_ph(1.02, 10.3, 0.85, x)}, ph, "SHE")
+    ax = fig.axes[0]
+    drawn = {line.get_label(): (line.get_xdata(), line.get_ydata()) for line in ax.get_lines()}
+    assert sorted(drawn) == ["RuIII/RuII", "RuIV/RuIII"]
+    x, e = drawn["RuIII/RuII"]
+    assert list(x) == ph
+    assert list(e) == pytest.approx([thermo.e_at_ph(1.02, 10.3, 0.85, x_i) for x_i in x], abs=1e-6)
+    x, e = drawn["RuIV/RuIII"]
+    assert list(x) == ph
+    assert list(e) == pytest.approx([thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, x_i) for x_i in x], abs=1e-6)
+    assert sorted(t.get_text() for t in ax.get_legend().get_texts()) == ["RuIII/RuII", "RuIV/RuIII"]
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("pH", "E (V vs SHE)")
+    plt.close(fig)
