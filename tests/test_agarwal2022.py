@@ -164,3 +164,28 @@ def test_table24_ru_ph_upper():
     rtln10 = thermo.R * 298.15 * thermo.LN10 / thermo.F     # V per pH unit
     assert thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, 7) == pytest.approx(1.15 - rtln10 * 7, abs=1e-6)
     assert thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, 0.85) == pytest.approx(1.15 - rtln10 * 0.85 + rtln10 * math.log10(2), abs=1e-6)
+
+
+### Points for the same complex in water: pH, potential (V vs SHE), form present
+RU_POINTS = [(0,   0.90,  "RuII-OH2"),
+             (0,   1.10,  "RuIII-OH2"),
+             (0,   1.30,  "RuIV=O"),
+             (7,   0.50,  "RuII-OH2"),
+             (7,   0.70,  "RuIII-OH"),
+             (7,   0.90,  "RuIV=O"),
+             (9,   0.30,  "RuII-OH2"),
+             (9,   0.58,  "RuIII-OH"),
+             (11,  0.60,  "RuIV=O"),
+             (11,  0.30,  "RuII-OH")]
+
+### Check the form present at each point, forms from RuII-OH2 w/ 1.02, pKa(RuII-OH2) 10.3, pKa(RuIII-OH2) 0.85 & 1.15
+@pytest.mark.parametrize("ph, e, form", RU_POINTS)
+def test_table24_ru_forms(ph, e, form):
+    rtln10 = thermo.R * 298.15 * thermo.LN10     # kcal/mol per pH unit
+    dg_iii = thermo.F * 1.02 + rtln10 * 0.85     # RuII-OH2 -> RuIII-OH + H+ + e-
+    forms = {"RuII-OH2":   (0.0, 0, 0),                     # dg from RuII-OH2 (kcal/mol), H+ & e- given off
+             "RuII-OH":    (rtln10 * 10.3, 1, 0),
+             "RuIII-OH2":  (thermo.F * 1.02, 0, 1),
+             "RuIII-OH":   (dg_iii, 1, 1),
+             "RuIV=O":     (dg_iii + thermo.F * 1.15, 2, 2)}
+    assert thermo.form_present(forms, e, ph) == form

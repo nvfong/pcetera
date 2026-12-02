@@ -197,3 +197,10 @@ def e_at_ph_from_e_vs_h2(e_vs_h2, pka_xh2, ph):
     """Return E of X. + H+ + e- -> XH at a pH (V vs SHE, water) from its E vs H+/H2 & pKa(XH2+)"""
     h_plus = 10.0 ** -ph
     return e_vs_h2 - R * T_REF * LN10 / F * (ph - math.log10((h_plus + 10.0 ** -pka_xh2) / 10.0 ** -pka_xh2))
+
+
+def form_present(forms, e, ph):
+    """Return the form w/ the lowest free energy at a potential e (V vs the electrode of the dg values) & pH
+       forms = {name: (dg, n_h, n_e)} w/ dg (kcal/mol) of one start form -> each form + n_h H+ + n_e e- at pH 0 & 0 V"""
+    g = {x: dg - n_h * R * T_REF * LN10 * ph - n_e * F * e for x, (dg, n_h, n_e) in forms.items()}     # G of each form at e & pH
+    return min(g, key=g.get)
