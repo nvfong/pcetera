@@ -211,3 +211,30 @@ def test_table24_ru_diagram():
     assert sorted(t.get_text() for t in ax.get_legend().get_texts()) == ["RuIII/RuII", "RuIV/RuIII"]
     assert (ax.get_xlabel(), ax.get_ylabel()) == ("pH", "E (V vs SHE)")
     plt.close(fig)
+
+
+### Check phenol in water (Table 6) through a RefSet: same numbers & labels as w/ h, & the two ways mixed
+### Then refusals: E vs H2 from another solvent, wrong electrode, unknown solvent or set, hydride constant
+def test_refset():
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    e, e_h = a.e_vs_h2_from_pka(10.0, 0.79), thermo.e_vs_h2_from_pka(10.0, 0.79, h)
+    bdfe, bdfe_h = a.bdfe_from_e_vs_h2(e), thermo.bdfe_from_e_vs_h2(e_h, h)
+    assert (e, bdfe) == (e_h, bdfe_h)
+    assert (e.h_ref, e.made_from, bdfe.h_ref, bdfe.made_from) == (e_h.h_ref, e_h.made_from, bdfe_h.h_ref, bdfe_h.made_from)
+    assert e == pytest.approx(1.38, abs=0.005 + D * 10.0)
+    assert bdfe == pytest.approx(84.7, abs=0.05 + thermo.F * D * 10.0)
+    assert a.pka_from_bdfe(bdfe, 0.79) == thermo.pka_from_bdfe(bdfe_h, 0.79, h)
+    assert a.c_g() == thermo.c_g(h)
+    assert thermo.bdfe_from_e_vs_h2(e, a.h) == a.bdfe_from_e_vs_h2(e_h) == bdfe_h
+
+    with pytest.raises(ValueError):
+        a.bdfe_from_e_vs_h2(thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc").e_vs_h2_from_pka(17.8, -0.674))   # 2,4,6-tBu3-phenol
+    with pytest.raises(ValueError):
+        thermo.RefSet("Agarwal 2022", "dmso", "SHE")
+    with pytest.raises(KeyError):
+        thermo.RefSet("Agarwal 2022", "benzene", "SHE")
+    with pytest.raises(KeyError):
+        thermo.RefSet("made up", "mecn", "Fc+/Fc")
+    with pytest.raises(KeyError):
+        a.c_hyd()

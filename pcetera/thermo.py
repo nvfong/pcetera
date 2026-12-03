@@ -187,6 +187,41 @@ def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
     return _mark(bdfe_xh - const(h_from) + const(h_to), h_to, made_from)
 
 
+### Class to hold one set's h, so the functions taking h are called w/o it
+class RefSet:
+    """h of one set, solvent & electrode (from get_h_ref) w/ the functions taking h as methods, same arguments w/o h"""
+    def __init__(self, ref_set, solvent, ref):
+        self.h = get_h_ref(ref_set, solvent, ref)
+
+    def c_g(self):
+        return c_g(self.h)
+
+    def c_hyd(self):
+        return c_hyd(self.h)
+
+    def on_set(self, value):
+        return on_set(value, self.h)
+
+    def e_vs_h2_from_pka(self, pka_xh, e_red):
+        return e_vs_h2_from_pka(pka_xh, e_red, self.h)
+
+    def bdfe_from_e_vs_h2(self, e_vs_h2):
+        return bdfe_from_e_vs_h2(e_vs_h2, self.h)
+
+    def pka_from_bdfe(self, bdfe_xh, e_red):
+        return pka_from_bdfe(bdfe_xh, e_red, self.h)
+
+    def hydricity_from_pka(self, pka_xh, e_red, e_xplus):
+        return hydricity_from_pka(pka_xh, e_red, e_xplus, self.h)
+
+    def bdfe_oxidized(self, hydricity_xh, e_xh):
+        return bdfe_oxidized(hydricity_xh, e_xh, self.h)
+
+    def convert_bdfe(self, bdfe_xh, made_from, to):
+        """Return BDFE of XH on to's set (another RefSet) from its BDFE on this set"""
+        return convert_bdfe(bdfe_xh, made_from, self.h, to.h)
+
+
 def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
     """Return E of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
     h_plus = 10.0 ** -ph

@@ -123,3 +123,47 @@ def test_convert_made_from():
         assert y == pytest.approx(x + 0.2, abs=1e-9)
         with pytest.raises(ValueError, match="made from e_vs_h2"):
             thermo.convert_bdfe(y, "pka", a, W)
+
+
+### Check HCo(dppe)2 & [HCo(dppe)2]+ (Scheme 15) through a RefSet: same numbers & labels as w/ W
+def test_refset():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    hyd, hyd_w = w.hydricity_from_pka(38.9, -2.03, -1.56), thermo.hydricity_from_pka(38.9, -2.03, -1.56, W)
+    bdfe_co2, bdfe_co2_w = w.bdfe_oxidized(hyd, -1.16), thermo.bdfe_oxidized(hyd_w, -1.16, W)
+    pka_co2 = w.pka_from_bdfe(bdfe_co2, -1.56)
+    assert (hyd, bdfe_co2, pka_co2) == (hyd_w, bdfe_co2_w, thermo.pka_from_bdfe(bdfe_co2_w, -1.56, W))
+    assert (hyd.h_ref, hyd.made_from, bdfe_co2.h_ref, bdfe_co2.made_from) == (hyd_w.h_ref, hyd_w.made_from, bdfe_co2_w.h_ref, bdfe_co2_w.made_from)
+    assert (hyd, bdfe_co2, pka_co2) == pytest.approx((49.9, 50.7, 24.2), abs=0.1)
+    assert (w.c_g(), w.c_hyd()) == (thermo.c_g(W), thermo.c_hyd(W))
+
+
+### Check a RefSet on this set & one on Agarwal 2022 used in turn (HCo(dppe)2, [HPt(EtXantphos)2]+): each gives its own set's numbers
+### & a result from one is refused by the other, then convert_bdfe from this set to Agarwal 2022 & its refusals
+def test_refset_side_by_side():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    a_h = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    for pka, e_red in [(38.9, -2.03), (28.3, -0.97)]:
+        bdfe_w = w.bdfe_from_e_vs_h2(w.e_vs_h2_from_pka(pka, e_red))
+        bdfe_a = a.bdfe_from_e_vs_h2(a.e_vs_h2_from_pka(pka, e_red))
+        assert bdfe_w == thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, W), W)
+        assert bdfe_a == thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, a_h), a_h)
+        x, x_h = w.convert_bdfe(bdfe_w, "pka", a), thermo.convert_bdfe(bdfe_w, "pka", W, a_h)
+        assert x == x_h == pytest.approx(bdfe_a, abs=1e-9) and (x.h_ref, x.made_from) == (x_h.h_ref, x_h.made_from)
+        with pytest.raises(ValueError, match="value from"):
+            a.pka_from_bdfe(bdfe_w, e_red)
+        with pytest.raises(ValueError, match="value from"):
+            w.bdfe_from_e_vs_h2(a.e_vs_h2_from_pka(pka, e_red))
+
+    with pytest.raises(ValueError, match="made from pka"):
+        w.convert_bdfe(bdfe_w, "e_vs_h2", a)
+    with pytest.raises(TypeError):
+        w.convert_bdfe(w.on_set(59.9), a)
+    with pytest.raises(KeyError):
+        w.convert_bdfe(w.on_set(59.9), "h2", a)
+    with pytest.raises(ValueError, match="value from"):
+        w.convert_bdfe(a.on_set(58.9), "pka", a)
+    with pytest.raises(ValueError, match="value from"):
+        a.on_set(w.on_set(59.9))
+    with pytest.raises(ValueError, match="value from"):
+        a.bdfe_oxidized(w.hydricity_from_pka(38.9, -2.03, -1.56), -1.16)

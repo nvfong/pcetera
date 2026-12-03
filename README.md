@@ -86,6 +86,7 @@ Other functions in `thermo`:
 
 - Energies in kcal/mol, solution phase, 1 M standard state. Potentials in V.
 - Reference sets are treated as being at 298.15 K. `pka` takes a temperature while the reference pathways do not.
+- PCETera uses the single pKa you enter. This is a simplification that does not correct for homoconjugation between a dissolved acid and its conjugate base and for ion pairing with electrolyte ions, both of which can affect acid-base equilibria to varying degrees in organic solvents such as acetonitrile.
 - Reference sets:
 
 | Set | Solvent (code name) | Electrode | Source |
