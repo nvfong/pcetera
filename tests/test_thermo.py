@@ -145,6 +145,17 @@ def test_h_ref_functions():
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
 
 
+### Check pKa(XH.+) from pKa(XH), E(X./X-) & E(XH.+/XH) vs straight from G
+def test_pka_oxidized():
+    rng = random.Random(6)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        pka = thermo.pka(g["XH"], g["X-"], p["H+"])
+        e_red = thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1)     # E(X./X-)
+        e_xh = thermo.potential(g["XH"], g["XH.+"], p["e-"], e_ref, n=1)    # E(XH.+/XH)
+        assert thermo.pka_oxidized(pka, e_red, e_xh) == pytest.approx(thermo.pka(g["XH.+"], g["X."], p["H+"]), abs=1e-9)
+
+
 ### Check a result keeps its value, set & made_from through copy & pickle
 def test_copy_pickle():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")

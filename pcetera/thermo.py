@@ -222,6 +222,11 @@ class RefSet:
         return convert_bdfe(bdfe_xh, made_from, self.h, to.h)
 
 
+def pka_oxidized(pka_xh, e_red, e_xh):
+    """Return pKa of XH.+ (XH minus one e-) from pKa(XH), e_red = E(X./X-) & e_xh = E(XH.+/XH) (square scheme)"""
+    return pka_xh - F * (e_xh - e_red) / (R * T_REF * LN10)
+
+
 def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
     """Return E of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
     h_plus = 10.0 ** -ph
