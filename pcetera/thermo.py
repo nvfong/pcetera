@@ -13,7 +13,7 @@ Energies in kcal/mol, solution phase, 1 M standard state.
 Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
-Functions taking h refuse a result or on_set value from another set or solvent (plain numbers, arrays & math on results aren't checked).
+Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
 
 @author: Nathan Fong
 """
@@ -104,33 +104,55 @@ def get_h_ref(ref_set, solvent, ref):
     return dict(h, set=ref_set, solvent=solvent)
 
 
-### Class to mark results w/ the set & solvent of their H_REF values, & how they were made if known
+### Class to mark values w/ their quantity, set, solvent & electrode, & how they were made if known
 class RefValue(float):
-    """Float w/ h_ref = (set, solvent) & made_from ("pka", "e_vs_h2" or None)"""
+    """Float w/ quantity, h_ref = (set or None, solvent), ref (electrode of a potential, else None) & made_from ("pka", "e_vs_h2" or None)"""
 
 
-def _mark(value, h, made_from=None):
-    """Return value as a RefValue on h's set & solvent w/ made_from (arrays & h w/o a set returned as is)"""
-    if not isinstance(value, float) or "set" not in h:
+def _mark(value, quantity, h, made_from=None):
+    """Return value as a RefValue of quantity on h's set & solvent w/ made_from (arrays returned as is)"""
+    if not isinstance(value, float):
         return value
     x = RefValue(value)
+    x.quantity = quantity
     x.h_ref = (h["set"], h["solvent"])
+    x.ref = None
     x.made_from = made_from
     return x
 
 
-def _check(value, h):
-    """Raise ValueError if value is a RefValue from another set or solvent than h (h w/o a set not checked)"""
-    if isinstance(value, RefValue) and "set" in h and value.h_ref != (h["set"], h["solvent"]):
-        raise ValueError(f"value from {value.h_ref[0]} in {value.h_ref[1]}, h is {h['set']} in {h['solvent']}")
+def _names(h):
+    """Return h's set, solvent & electrode, refusing None (the set of a typed pKa or potential)"""
+    names = h["set"], h["solvent"], h["ref"]        # KeyError for an h w/o them
+    if None in names:
+        raise ValueError(f"h names set {names[0]}, solvent {names[1]} & electrode {names[2]}, None isn't a name")
+    return names
 
 
-def on_set(value, h):
-    """Return a typed value derived w/ h's set & solvent (e.g. a printed BDFE) as a RefValue"""
-    _check(value, h)
+def _check(value, quantity, h):
+    """Raise ValueError if value is a RefValue of another quantity, or from another set, solvent or electrode than h"""
+    ref_set, solvent, ref = _names(h)       # Read first (arrays too)
+    if not isinstance(value, RefValue):
+        return
+    if value.quantity != quantity:
+        raise ValueError(f"value is {value.quantity}, not {quantity}")
+    if value.h_ref[0] not in (None, ref_set) or value.h_ref[1] != solvent:
+        raise ValueError(f"value from {' in '.join(x for x in value.h_ref if x)}, h is {ref_set} in {solvent}")
+    if value.ref not in (None, ref):
+        raise ValueError(f"value vs {value.ref}, h is {ref_set} in {solvent} vs {ref}")
+
+
+def on_set(value, quantity, h):
+    """Return a typed value (e.g. a printed BDFE) as a RefValue of quantity ("pka", "potential", "e_vs_h2", "bdfe" or "hydricity")
+       e_vs_h2, bdfe & hydricity derived w/ h's set, pka on h's solvent only, potential on h's solvent & electrode (a RefValue is returned as is)"""
+    _check(value, quantity, h)
+    if isinstance(value, RefValue):
+        return value
     x = RefValue(value)
-    x.h_ref = (h["set"], h["solvent"])
-    x.made_from = getattr(value, "made_from", None)
+    x.quantity = quantity
+    x.h_ref = (None if quantity in ("pka", "potential") else h["set"], h["solvent"])
+    x.ref = h["ref"] if quantity == "potential" else None
+    x.made_from = None
     return x
 
 
@@ -148,43 +170,51 @@ def c_hyd(h):
 
 def e_vs_h2_from_pka(pka_xh, e_red, h):
     """Return PCET potential of X. + H+ + e- -> XH vs H+/H2 in the same solvent (V), from pKa(XH) & E(X./X-)"""
-    return _mark(e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"], h, "pka")
+    _check(pka_xh, "pka", h)
+    _check(e_red, "potential", h)
+    return _mark(e_red + R * T_REF * LN10 / F * pka_xh - h["e_h2"], "e_vs_h2", h, "pka")
 
 
 def bdfe_from_e_vs_h2(e_vs_h2, h):
     """Return BDFE of XH from its PCET potential vs H+/H2 (Agarwal 2022, eq 18)"""
-    _check(e_vs_h2, h)
-    return _mark(F * e_vs_h2 + h["dgf_h"], h, getattr(e_vs_h2, "made_from", None))
+    _check(e_vs_h2, "e_vs_h2", h)
+    return _mark(F * e_vs_h2 + h["dgf_h"], "bdfe", h, getattr(e_vs_h2, "made_from", None))
 
 
 def pka_from_bdfe(bdfe_xh, e_red, h):
     """Return pKa of XH from its BDFE & E(X./X-) (square scheme backwards)"""
-    _check(bdfe_xh, h)
-    return (bdfe_xh - F * e_red - c_g(h)) / (R * T_REF * LN10)
+    _check(bdfe_xh, "bdfe", h)
+    _check(e_red, "potential", h)
+    return _mark((bdfe_xh - F * e_red - c_g(h)) / (R * T_REF * LN10), "pka", h)
 
 
 def hydricity_from_pka(pka_xh, e_red, e_xplus, h):
     """Return hydricity of XH from pKa(XH), e_red = E(X./X-) & e_xplus = E(X+/X.) (Wiedner 2016, Scheme 8)"""
-    return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), h, "pka")
+    _check(pka_xh, "pka", h)
+    _check(e_red, "potential", h)
+    _check(e_xplus, "potential", h)
+    return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), "hydricity", h, "pka")
 
 
 def bdfe_oxidized(hydricity_xh, e_xh, h):
     """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
-    _check(hydricity_xh, h)
-    return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), h, getattr(hydricity_xh, "made_from", None))
+    _check(hydricity_xh, "hydricity", h)
+    _check(e_xh, "potential", h)
+    return _mark(hydricity_xh - F * e_xh - (c_hyd(h) - c_g(h)), "bdfe", h, getattr(hydricity_xh, "made_from", None))
 
 
 def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
     """Return BDFE of XH on h_to's set from its BDFE on h_from's set (same solvent)
        made_from: "pka" (BDFE from pKa & E vs ref, also via e_vs_h2_from_pka) or "e_vs_h2" (BDFE from an E measured vs H+/H2)"""
-    _check(bdfe_xh, h_from)
-    if h_from["solvent"] != h_to["solvent"]:
-        raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {h_to['solvent']}")
+    solvent_to = _names(h_to)[1]        # Read first, as _check reads h_from's
+    _check(bdfe_xh, "bdfe", h_from)
+    if h_from["solvent"] != solvent_to:
+        raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {solvent_to}")
     if getattr(bdfe_xh, "made_from", None) not in (None, made_from):
         raise ValueError(f"value made from {bdfe_xh.made_from}, not {made_from}")
     const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
-    return _mark(bdfe_xh - const(h_from) + const(h_to), h_to, made_from)
+    return _mark(bdfe_xh - const(h_from) + const(h_to), "bdfe", h_to, made_from)
 
 
 ### Class to hold one set's h, so the functions taking h are called w/o it
@@ -199,8 +229,8 @@ class RefSet:
     def c_hyd(self):
         return c_hyd(self.h)
 
-    def on_set(self, value):
-        return on_set(value, self.h)
+    def on_set(self, value, quantity):
+        return on_set(value, quantity, self.h)
 
     def e_vs_h2_from_pka(self, pka_xh, e_red):
         return e_vs_h2_from_pka(pka_xh, e_red, self.h)

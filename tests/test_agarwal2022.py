@@ -238,3 +238,20 @@ def test_refset():
         thermo.RefSet("made up", "mecn", "Fc+/Fc")
     with pytest.raises(KeyError):
         a.c_hyd()
+
+
+### Check 2,4,6-tBu3-phenol's pKa & E (Table 6) typed in DMSO are refused in water, & the E as an E vs H2
+### Then the printed BDFE from both on DMSO's set
+def test_typed_in_dmso():
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    d = thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc")
+    pka, e = d.on_set(17.8, "pka"), d.on_set(-0.674, "potential")
+    for x in [(pka, -0.674), (17.8, e)]:
+        with pytest.raises(ValueError, match="value from dmso"):
+            thermo.e_vs_h2_from_pka(*x, h)
+        with pytest.raises(ValueError, match="value from dmso"):
+            a.e_vs_h2_from_pka(*x)
+    with pytest.raises(ValueError, match="value is potential"):
+        d.bdfe_from_e_vs_h2(e)
+    assert d.bdfe_from_e_vs_h2(d.e_vs_h2_from_pka(pka, e)) == pytest.approx(76.8, abs=0.05 + thermo.F * D * 17.8)

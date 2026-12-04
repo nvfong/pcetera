@@ -68,12 +68,12 @@ def test_refused_by_agarwal():
 ### Check the printed BDFE of HCo(dppe)2 (59.9, Scheme 15) given this set w/ on_set
 def test_on_set():
     a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
-    bdfe = thermo.on_set(59.9, W)
+    bdfe = thermo.on_set(59.9, "bdfe", W)
     assert thermo.pka_from_bdfe(bdfe, -2.03, W) == pytest.approx(38.9, abs=0.1)
     with pytest.raises(ValueError, match="value from"):
         thermo.pka_from_bdfe(bdfe, -2.03, a)
     with pytest.raises(ValueError, match="value from"):
-        thermo.on_set(bdfe, a)
+        thermo.on_set(bdfe, "bdfe", a)
 
 
 ### Check BDFEs converted to Agarwal 2022 & back, from pKa & E (HCo(dppe)2, [HPt(EtXantphos)2]+) or from E vs H2
@@ -97,11 +97,11 @@ def test_convert():
 def test_convert_refuses():
     a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
     with pytest.raises(TypeError):
-        thermo.convert_bdfe(thermo.on_set(59.9, W), W, a)
+        thermo.convert_bdfe(thermo.on_set(59.9, "bdfe", W), W, a)
     with pytest.raises(KeyError):
-        thermo.convert_bdfe(thermo.on_set(59.9, W), "h2", W, a)
+        thermo.convert_bdfe(thermo.on_set(59.9, "bdfe", W), "h2", W, a)
     with pytest.raises(ValueError, match="value from"):
-        thermo.convert_bdfe(thermo.on_set(58.9, a), "pka", W, a)
+        thermo.convert_bdfe(thermo.on_set(58.9, "bdfe", a), "pka", W, a)
 
 
 ### Check a BDFE made here from pKa & E (eq 18 or the oxidized hydride) refuses "e_vs_h2", also after on_set
@@ -110,14 +110,14 @@ def test_convert_made_from():
     a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
     bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(12.53, 0.0, W), W)     # Cp2Fe+ & pyridine
     bdfe_ox = thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, W), -1.16, W)     # [HCo(dppe)2]+
-    for x in (bdfe, bdfe_ox, thermo.on_set(bdfe, W)):
+    for x in (bdfe, bdfe_ox, thermo.on_set(bdfe, "bdfe", W)):
         with pytest.raises(ValueError, match="made from pka"):
             thermo.convert_bdfe(x, "e_vs_h2", W, a)
     assert bdfe == pytest.approx(70.69, abs=0.005)
     assert thermo.convert_bdfe(bdfe, "pka", W, a) == pytest.approx(69.74, abs=0.005)
     assert thermo.convert_bdfe(bdfe_ox, "pka", W, a) == pytest.approx(bdfe_ox + thermo.c_g(a) - thermo.c_g(W), abs=1e-9)
 
-    for x in (59.9, thermo.on_set(59.9, W), thermo.bdfe_from_e_vs_h2(0.30, W)):
+    for x in (59.9, thermo.on_set(59.9, "bdfe", W), thermo.bdfe_from_e_vs_h2(0.30, W)):
         assert thermo.convert_bdfe(x, "pka", W, a) == pytest.approx(x + thermo.c_g(a) - thermo.c_g(W), abs=1e-9)
         y = thermo.convert_bdfe(x, "e_vs_h2", W, a)
         assert y == pytest.approx(x + 0.2, abs=1e-9)
@@ -158,12 +158,44 @@ def test_refset_side_by_side():
     with pytest.raises(ValueError, match="made from pka"):
         w.convert_bdfe(bdfe_w, "e_vs_h2", a)
     with pytest.raises(TypeError):
-        w.convert_bdfe(w.on_set(59.9), a)
+        w.convert_bdfe(w.on_set(59.9, "bdfe"), a)
     with pytest.raises(KeyError):
-        w.convert_bdfe(w.on_set(59.9), "h2", a)
+        w.convert_bdfe(w.on_set(59.9, "bdfe"), "h2", a)
     with pytest.raises(ValueError, match="value from"):
-        w.convert_bdfe(a.on_set(58.9), "pka", a)
+        w.convert_bdfe(a.on_set(58.9, "bdfe"), "pka", a)
     with pytest.raises(ValueError, match="value from"):
-        a.on_set(w.on_set(59.9))
+        a.on_set(w.on_set(59.9, "bdfe"), "bdfe")
     with pytest.raises(ValueError, match="value from"):
         a.bdfe_oxidized(w.hydricity_from_pka(38.9, -2.03, -1.56), -1.16)
+
+
+### Check HCo(dppe)2's hydricity (Scheme 15) is refused as a BDFE by convert_bdfe & pka_from_bdfe, & its BDFE as a hydricity
+def test_quantity_refused():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    hyd = thermo.hydricity_from_pka(38.9, -2.03, -1.56, W)
+    bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, W), W)
+    with pytest.raises(ValueError, match="value is hydricity"):
+        thermo.convert_bdfe(hyd, "pka", W, a)
+    with pytest.raises(ValueError, match="value is hydricity"):
+        thermo.pka_from_bdfe(hyd, -2.03, W)
+    with pytest.raises(ValueError, match="value is bdfe"):
+        thermo.bdfe_oxidized(bdfe, -1.16, W)
+
+
+### Check a pKa & E typed on Agarwal 2022 give this set's number, a pKa from 59.9 & -2.03 stays on the set it was made on,
+### & on_set keeps a label & refuses a BDFE as a hydricity (HCo(dppe)2 numbers)
+def test_typed_pka_and_potential():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    assert w.e_vs_h2_from_pka(a.on_set(38.9, "pka"), a.on_set(-2.03, "potential")) == w.e_vs_h2_from_pka(38.9, -2.03)
+    pka_a, pka_w = a.pka_from_bdfe(59.9, -2.03), w.pka_from_bdfe(59.9, -2.03)
+    assert (pka_a, pka_w) == pytest.approx((39.63, 38.93), abs=0.005)
+    with pytest.raises(ValueError, match="value from"):
+        w.e_vs_h2_from_pka(pka_a, -2.03)
+    with pytest.raises(ValueError, match="value from"):
+        a.e_vs_h2_from_pka(pka_w, -2.03)
+    with pytest.raises(ValueError, match="value from"):
+        w.on_set(pka_a, "pka")
+    assert a.on_set(pka_a, "pka").h_ref == ("Agarwal 2022", "mecn")
+    with pytest.raises(ValueError, match="value is bdfe"):
+        w.on_set(w.on_set(59.9, "bdfe"), "hydricity")

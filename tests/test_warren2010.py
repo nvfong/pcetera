@@ -39,14 +39,14 @@ ROWS = [("phenol",          "water", "NHE",     0.79,   10.0,  89.5),
 def test_rows(name, solvent, ref, e, pka, bdfe):
     h = thermo.get_h_ref("Warren 2010", solvent, ref)
     tol = (0.05 + (1.37 - RTLN10) * pka) / RTLN10
-    assert thermo.pka_from_bdfe(thermo.on_set(bdfe, h), e, h) == pytest.approx(pka, abs=tol)
+    assert thermo.pka_from_bdfe(thermo.on_set(bdfe, "bdfe", h), e, h) == pytest.approx(pka, abs=tol)
 
 
 ### Check refusals: a 2010 BDFE w/ Agarwal 2022 values, E vs H2 or a BDFE from one on this set (no dGf(H.) or E(H+/H2)), water vs SHE
 def test_refuses():
     w = thermo.get_h_ref("Warren 2010", "water", "NHE")
     with pytest.raises(ValueError, match="value from"):
-        thermo.pka_from_bdfe(thermo.on_set(89.5, w), 0.79, thermo.get_h_ref("Agarwal 2022", "water", "SHE"))     # Phenol
+        thermo.pka_from_bdfe(thermo.on_set(89.5, "bdfe", w), 0.79, thermo.get_h_ref("Agarwal 2022", "water", "SHE"))     # Phenol
     with pytest.raises(KeyError):
         thermo.e_vs_h2_from_pka(10.0, 0.79, w)
     with pytest.raises(KeyError):
@@ -81,7 +81,7 @@ def test_convert(name, solvent, pka, bdfe_2010, bdfe_2022, eq):
     w = thermo.get_h_ref("Warren 2010", solvent, "NHE" if solvent == "water" else "Fc+/Fc")
     a = thermo.get_h_ref("Agarwal 2022", solvent, "SHE" if solvent == "water" else "Fc+/Fc")
     tol = 0.10 + (0.05 if eq == 10 else (1.37 - 23.06 * 0.0592) * pka)
-    x = thermo.convert_bdfe(thermo.on_set(bdfe_2010, w), "pka", w, a)
+    x = thermo.convert_bdfe(thermo.on_set(bdfe_2010, "bdfe", w), "pka", w, a)
     assert x == pytest.approx(bdfe_2022, abs=tol)
     assert x.h_ref == ("Agarwal 2022", solvent)
 
@@ -95,7 +95,7 @@ def test_convert_refuses():
     with pytest.raises(ValueError, match="h_from is in"):
         thermo.convert_bdfe(77.4, "pka", thermo.get_h_ref("Warren 2010", "dmso", "Fc+/Fc"), a)     # Fluorene in DMSO
     with pytest.raises(ValueError, match="value from"):
-        thermo.convert_bdfe(thermo.on_set(69.4, a), "pka", w, a)
+        thermo.convert_bdfe(thermo.on_set(69.4, "bdfe", a), "pka", w, a)
 
 
 ### Check phenol's printed BDFE (89.5) through a RefSet, back to its pKa & converted to Agarwal 2022: same numbers & labels as w/ h
@@ -105,7 +105,7 @@ def test_refset():
     a_h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
     r = thermo.RefSet("Warren 2010", "water", "NHE")
     a = thermo.RefSet("Agarwal 2022", "water", "SHE")
-    bdfe, bdfe_h = r.on_set(89.5), thermo.on_set(89.5, h)
+    bdfe, bdfe_h = r.on_set(89.5, "bdfe"), thermo.on_set(89.5, "bdfe", h)
     assert bdfe == bdfe_h and (bdfe.h_ref, bdfe.made_from) == (bdfe_h.h_ref, bdfe_h.made_from)
     pka = r.pka_from_bdfe(bdfe, 0.79)
     assert pka == thermo.pka_from_bdfe(bdfe_h, 0.79, h) == pytest.approx(10.0, abs=(0.05 + (1.37 - RTLN10) * 10.0) / RTLN10)
@@ -121,8 +121,18 @@ def test_refset():
     with pytest.raises(KeyError):
         r.convert_bdfe(89.5, "e_vs_h2", a)
     with pytest.raises(ValueError, match="value from"):
-        r.pka_from_bdfe(a.on_set(84.7), 0.79)
+        r.pka_from_bdfe(a.on_set(84.7, "bdfe"), 0.79)
     with pytest.raises(ValueError, match="h_from is in"):
         thermo.RefSet("Warren 2010", "dmso", "Fc+/Fc").convert_bdfe(77.4, "pka", thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc"))   # Fluorene in DMSO
     with pytest.raises(ValueError):
         thermo.RefSet("Warren 2010", "water", "SHE")
+
+
+### Check phenol's printed BDFE (89.5) gives a pKa labeled w/ this set, & its E (0.79 vs NHE) typed here is refused by Agarwal 2022 (SHE)
+def test_pka_labeled():
+    h = thermo.get_h_ref("Warren 2010", "water", "NHE")
+    pka = thermo.pka_from_bdfe(thermo.on_set(89.5, "bdfe", h), 0.79, h)
+    assert pka == pytest.approx(10.029098, abs=5e-7)
+    assert (pka.quantity, pka.h_ref) == ("pka", ("Warren 2010", "water"))
+    with pytest.raises(ValueError, match="value vs NHE"):
+        thermo.e_vs_h2_from_pka(10.0, thermo.on_set(0.79, "potential", h), thermo.get_h_ref("Agarwal 2022", "water", "SHE"))

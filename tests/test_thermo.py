@@ -164,22 +164,116 @@ def test_copy_pickle():
         assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn") and e2.made_from == "pka"
 
 
-### Check an h w/o set & solvent (not from get_h_ref) still works, unmarked & unchecked
+### Check an h w/o its set, solvent or electrode (not from get_h_ref) raises KeyError
 def test_h_without_set():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
-    own = {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")}
-    e = thermo.e_vs_h2_from_pka(38.9, -2.03, own)
-    assert e == thermo.e_vs_h2_from_pka(38.9, -2.03, w) and not isinstance(e, thermo.RefValue)
-    assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, w), own) == thermo.bdfe_from_e_vs_h2(e, w)
-    assert thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, w), -1.16, own) == pytest.approx(50.7, abs=0.1)
+    for name in ("set", "solvent", "ref"):
+        own = {k: v for k, v in w.items() if k != name}
+        with pytest.raises(KeyError):
+            thermo.e_vs_h2_from_pka(38.9, -2.03, own)
+        with pytest.raises(KeyError):
+            thermo.bdfe_from_e_vs_h2(1.38, own)
+        with pytest.raises(KeyError):
+            thermo.bdfe_oxidized(49.9, -1.16, own)
+        with pytest.raises(KeyError):
+            thermo.convert_bdfe(59.9, "pka", w, own)
+
+
+### Same w/ numpy arrays
+def test_h_without_set_array():
+    np = pytest.importorskip("numpy")
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    for name in ("set", "solvent", "ref"):
+        own = {k: v for k, v in w.items() if k != name}
+        with pytest.raises(KeyError):
+            thermo.e_vs_h2_from_pka(np.array([38.9]), np.array([-2.03]), own)
+        with pytest.raises(KeyError):
+            thermo.bdfe_from_e_vs_h2(np.array([1.38]), own)
+        with pytest.raises(KeyError):
+            thermo.bdfe_oxidized(np.array([49.9]), np.array([-1.16]), own)
+        with pytest.raises(KeyError):
+            thermo.convert_bdfe(np.array([59.9]), "pka", w, own)
+
+
+### Check an h naming its set, solvent or electrode None is refused, so nothing made or typed on it is taken by a named one, also as convert_bdfe's h_to (HCo(dppe)2 numbers)
+def test_h_set_none():
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    own = dict(w, set=None)
+    with pytest.raises(ValueError):
+        thermo.pka_from_bdfe(thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, own), own), -2.03, a)
+    with pytest.raises(ValueError):
+        thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, own), -1.16, w)
+    with pytest.raises(ValueError):
+        thermo.pka_from_bdfe(thermo.convert_bdfe(59.9, "pka", w, dict(a, set=None)), -2.03, a)
+    with pytest.raises(ValueError):
+        thermo.e_vs_h2_from_pka(38.9, thermo.on_set(-2.03, "potential", dict(a, ref=None)), w)
+    for name in ("set", "solvent", "ref"):
+        own = {**w, name: None}
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.bdfe_from_e_vs_h2(1.38, own)
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.convert_bdfe(59.9, "pka", w, own)
+
+
+### Same refusal for numpy arrays
+def test_h_set_none_array():
+    np = pytest.importorskip("numpy")
+    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
+    for name in ("set", "solvent", "ref"):
+        own = {**w, name: None}
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.e_vs_h2_from_pka(np.array([38.9]), np.array([-2.03]), own)
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.bdfe_from_e_vs_h2(np.array([1.38]), own)
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.bdfe_oxidized(np.array([49.9]), np.array([-1.16]), own)
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.convert_bdfe(np.array([59.9]), "pka", w, own)
 
 
 ### Check on_set takes an int, refuses a list (same for an array) & an h w/o set
 def test_on_set_refuses():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
-    v = thermo.on_set(60, w)
+    v = thermo.on_set(60, "bdfe", w)
     assert v == 60.0 and v.h_ref == ("Wiedner 2016", "mecn")
     with pytest.raises(TypeError):
-        thermo.on_set([59.9, 69.8], w)
+        thermo.on_set([59.9, 69.8], "bdfe", w)
     with pytest.raises(KeyError):
-        thermo.on_set(59.9, {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")})
+        thermo.on_set(59.9, "bdfe", {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")})
+
+
+QUANTITIES = ("pka", "potential", "e_vs_h2", "bdfe", "hydricity")
+
+### Functions taking a set & the quantity of each argument before it
+TAKES_SET = {"e_vs_h2_from_pka":    ("pka", "potential"),
+             "bdfe_from_e_vs_h2":   ("e_vs_h2",),
+             "pka_from_bdfe":       ("bdfe", "potential"),
+             "hydricity_from_pka":  ("pka", "potential", "potential"),
+             "bdfe_oxidized":       ("hydricity", "potential"),
+             "convert_bdfe":        ("bdfe",)}
+
+def _calls(name, r):
+    """Return name called on r's h & as a method of RefSet r (convert_bdfe from r to r)"""
+    if name == "convert_bdfe":
+        return [lambda x: thermo.convert_bdfe(x, "pka", r.h, r.h), lambda x: r.convert_bdfe(x, "pka", r)]
+    return [lambda *x: getattr(thermo, name)(*x, r.h), lambda *x: getattr(r, name)(*x)]
+
+
+### Check each function refuses a labeled value of every other quantity on the same set in each argument, then its own from DMSO & from Agarwal 2022
+@pytest.mark.parametrize("name, quantities", TAKES_SET.items())
+def test_labels_refused(name, quantities):
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    d = thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc")
+    for call in _calls(name, w):
+        call(*[1.0] * len(quantities))      # Plain numbers taken
+        for i, q in enumerate(quantities):
+            labeled = [(w.on_set(1.0, x), "value is") for x in QUANTITIES if x != q] + [(d.on_set(1.0, q), "value from")]
+            if q != "potential":
+                labeled.append((a.pka_from_bdfe(1.0, 1.0) if q == "pka" else a.on_set(1.0, q), "value from"))     # Typed pKa has no set
+            for x, msg in labeled:
+                args = [1.0] * len(quantities)
+                args[i] = x
+                with pytest.raises(ValueError, match=msg):
+                    call(*args)
