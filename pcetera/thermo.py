@@ -20,6 +20,7 @@ Functions taking h refuse a result or on_set value of another quantity, or from 
 
 ### Python modules to import
 import math
+import numbers
 
 
 ### Physical constants (2019 SI, exact except the hartree)
@@ -110,8 +111,8 @@ class RefValue(float):
 
 
 def _mark(value, quantity, h, made_from=None):
-    """Return value as a RefValue of quantity on h's set & solvent w/ made_from (arrays returned as is)"""
-    if not isinstance(value, float):
+    """Return value as a RefValue of quantity on h's set & solvent w/ made_from (any real scalar, arrays returned as is)"""
+    if not isinstance(value, numbers.Real):
         return value
     x = RefValue(value)
     x.quantity = quantity

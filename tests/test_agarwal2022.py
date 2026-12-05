@@ -255,3 +255,13 @@ def test_typed_in_dmso():
     with pytest.raises(ValueError, match="value is potential"):
         d.bdfe_from_e_vs_h2(e)
     assert d.bdfe_from_e_vs_h2(d.e_vs_h2_from_pka(pka, e)) == pytest.approx(76.8, abs=0.05 + thermo.F * D * 17.8)
+
+
+### Check the same pKa & E as numpy float32 on DMSO's set give an E vs H2 refused in water, also w/ one float32 input
+def test_float32_in_dmso():
+    np = pytest.importorskip("numpy")
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    d = thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc")
+    for x in [(np.float32(17.8), np.float32(-0.674)), (np.float32(17.8), -0.674)]:
+        with pytest.raises(ValueError, match="value from Agarwal 2022 in dmso"):
+            a.bdfe_from_e_vs_h2(d.e_vs_h2_from_pka(*x))

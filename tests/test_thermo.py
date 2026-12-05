@@ -164,6 +164,16 @@ def test_copy_pickle():
         assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn") and e2.made_from == "pka"
 
 
+### Check a typed potential & a result made from a pKa keep their whole label through copy & pickle
+def test_copy_pickle_label():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    e = w.on_set(-2.03, "potential")
+    v = w.e_vs_h2_from_pka(38.9, e)
+    for x, label in [(e, ("potential", (None, "mecn"), "Fc+/Fc", None)), (v, ("e_vs_h2", ("Wiedner 2016", "mecn"), None, "pka"))]:
+        for x2 in [copy.copy(x), copy.deepcopy(x), copy.deepcopy({"x": x})["x"], pickle.loads(pickle.dumps(x))]:
+            assert x2 == x and (x2.quantity, x2.h_ref, x2.ref, x2.made_from) == label
+
+
 ### Check an h w/o its set, solvent or electrode (not from get_h_ref) raises KeyError
 def test_h_without_set():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
@@ -277,3 +287,27 @@ def test_labels_refused(name, quantities):
                 args[i] = x
                 with pytest.raises(ValueError, match=msg):
                     call(*args)
+
+
+### Check each function labels its result for a python number & every numpy real scalar, same number as on one-element arrays of that type (arrays stay arrays)
+### convert_bdfe from Wiedner 2016 to Agarwal 2022 so the two C_G don't cancel
+@pytest.mark.parametrize("name, quantities", TAKES_SET.items())
+def test_scalar_types_labeled(name, quantities):
+    np = pytest.importorskip("numpy", minversion="2")
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    types = [int, float, np.float16, np.float32, np.float64, np.longdouble,
+             np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16, np.uint32, np.uint64]
+    calls = [lambda x: thermo.convert_bdfe(x, "pka", w.h, a.h), lambda x: w.convert_bdfe(x, "pka", a)] if name == "convert_bdfe" else _calls(name, w)
+    for call in calls:
+        for t in types:
+            x = call(*[t(1)] * len(quantities))
+            y = call(*[np.array([1], dtype=t)] * len(quantities))
+            assert type(x) is thermo.RefValue and x == float(y[0])
+            assert type(y) is np.ndarray and y.shape == (1,)
+
+
+### Check convert_bdfe labels a python int, from a made-up set w/ whole-number constants
+def test_whole_number_set():
+    h = {"set": "made up", "solvent": "none", "ref": "none", "c_g": 54}
+    assert type(thermo.convert_bdfe(85, "pka", h, h)) is thermo.RefValue
