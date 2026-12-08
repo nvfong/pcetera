@@ -205,16 +205,18 @@ def bdfe_oxidized(hydricity_xh, e_xh, h):
 
 
 def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
-    """Return BDFE of XH on h_to's set from its BDFE on h_from's set (same solvent)
+    """Return BDFE of XH on h_to's set from its BDFE on h_from's set (same solvent, same electrode for pka)
        made_from: "pka" (BDFE from pKa & E vs ref, also via e_vs_h2_from_pka) or "e_vs_h2" (BDFE from an E measured vs H+/H2)"""
-    solvent_to = _names(h_to)[1]        # Read first, as _check reads h_from's
+    solvent_to, ref_to = _names(h_to)[1:]       # Read first, as _check reads h_from's
     _check(bdfe_xh, "bdfe", h_from)
     if h_from["solvent"] != solvent_to:
         raise ValueError(f"h_from is in {h_from['solvent']}, h_to is in {solvent_to}")
     if getattr(bdfe_xh, "made_from", None) not in (None, made_from):
         raise ValueError(f"value made from {bdfe_xh.made_from}, not {made_from}")
-    const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     # Water: Warren 2010 is vs NHE & Agarwal 2022 vs SHE, both print the same potentials (one scale here)
+    if made_from == "pka" and h_from["ref"] != ref_to and {h_from["ref"], ref_to} != {"NHE", "SHE"}:
+        raise ValueError(f"h_from is vs {h_from['ref']}, h_to is vs {ref_to} (pka needs one electrode)")
+    const = {"pka": c_g, "e_vs_h2": lambda h: h["dgf_h"]}[made_from]     # C_G or dGf(H.) of a set
     return _mark(bdfe_xh - const(h_from) + const(h_to), "bdfe", h_to, made_from)
 
 

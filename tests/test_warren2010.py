@@ -136,3 +136,11 @@ def test_pka_labeled():
     assert (pka.quantity, pka.h_ref) == ("pka", ("Warren 2010", "water"))
     with pytest.raises(ValueError, match="value vs NHE"):
         thermo.e_vs_h2_from_pka(10.0, thermo.on_set(0.79, "potential", h), thermo.get_h_ref("Agarwal 2022", "water", "SHE"))
+
+
+### Check phenol's printed BDFE (89.5) converted to Agarwal 2022 & back comes back, NHE & SHE one scale both ways
+def test_convert_back():
+    w = thermo.get_h_ref("Warren 2010", "water", "NHE")
+    a = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    x = thermo.convert_bdfe(thermo.convert_bdfe(thermo.on_set(89.5, "bdfe", w), "pka", w, a), "pka", a, w)
+    assert x == pytest.approx(89.5, abs=1e-9) and x.h_ref == ("Warren 2010", "water")

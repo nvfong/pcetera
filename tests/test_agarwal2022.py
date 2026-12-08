@@ -265,3 +265,28 @@ def test_float32_in_dmso():
     for x in [(np.float32(17.8), np.float32(-0.674)), (np.float32(17.8), -0.674)]:
         with pytest.raises(ValueError, match="value from Agarwal 2022 in dmso"):
             a.bdfe_from_e_vs_h2(d.e_vs_h2_from_pka(*x))
+
+
+### Check phenol in water (Table 6) gives the same BDFE on a made-up set 0.20 V above SHE, E 0.79 -> 0.59 & E(H+/H2) 0.0 -> -0.20
+### & convert_bdfe w/ pka between the two is refused both ways, labeled or plain
+def test_convert_other_electrode():
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    m = dict(h, set="made up", ref="SHE + 0.20 V", e_h2=-0.20)
+    bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(10.0, 0.79, h), h)
+    bdfe_m = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(10.0, 0.59, m), m)
+    assert bdfe == pytest.approx(84.660303, abs=5e-7)
+    assert bdfe_m == pytest.approx(bdfe, abs=1e-9)
+    for x, h_from, h_to in [(bdfe, h, m), (84.66, h, m), (bdfe_m, m, h), (84.66, m, h)]:
+        with pytest.raises(ValueError, match="h_from is vs"):
+            thermo.convert_bdfe(x, "pka", h_from, h_to)
+
+
+### Check a BDFE from phenol's E vs H2 (1.38) typed on each set converts w/ e_vs_h2 between the two both ways, same as each set gives directly
+def test_convert_other_electrode_e_vs_h2():
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    m = dict(h, set="made up", ref="SHE + 0.20 V", e_h2=-0.20)
+    bdfe = thermo.bdfe_from_e_vs_h2(thermo.on_set(1.38, "e_vs_h2", h), h)
+    bdfe_m = thermo.bdfe_from_e_vs_h2(thermo.on_set(1.38, "e_vs_h2", m), m)
+    assert bdfe == pytest.approx(84.623556, abs=5e-7)
+    assert thermo.convert_bdfe(bdfe, "e_vs_h2", h, m) == pytest.approx(bdfe_m, abs=1e-9)
+    assert thermo.convert_bdfe(bdfe_m, "e_vs_h2", m, h) == pytest.approx(bdfe, abs=1e-9)

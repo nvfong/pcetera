@@ -145,6 +145,36 @@ def test_h_ref_functions():
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
 
 
+### Move the electrode by d: every potential & E(H+/H2) d lower, hydride value F d higher, dGf(H.) kept
+### Check each function taking h gives the same on both, & convert_bdfe between the two refuses pka & crosses w/ e_vs_h2, both ways
+def test_electrode_moved():
+    rng = random.Random(7)
+    for _ in range(N_DRAWS):
+        g, p, e_ref = _draw(rng)
+        h = _rand_h_ref(p, e_ref, rng)
+        d = rng.uniform(-1, 1)
+        m = dict(h, ref="moved", e_h2=h["e_h2"] - d, dg_hminus=h["dg_hminus"] + thermo.F * d)
+        pka = thermo.pka(g["XH"], g["X-"], p["H+"])
+        e_red = thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1)     # E(X./X-)
+        e_xplus = thermo.potential(g["X."], g["X+"], p["e-"], e_ref, n=1)   # E(X+/X.)
+        e_xh = thermo.potential(g["XH"], g["XH.+"], p["e-"], e_ref, n=1)    # E(XH.+/XH)
+        bdfe = thermo.bdfe(g["XH"], g["X."], p["H."])
+        hyd = thermo.hydricity(g["XH"], g["X+"], p["H-"])
+        e_vs_h2 = rng.uniform(-3, 3)
+
+        assert thermo.e_vs_h2_from_pka(pka, e_red - d, m) == pytest.approx(thermo.e_vs_h2_from_pka(pka, e_red, h), abs=1e-9)
+        assert thermo.bdfe_from_e_vs_h2(e_vs_h2, m) == pytest.approx(thermo.bdfe_from_e_vs_h2(e_vs_h2, h), abs=1e-9)
+        assert thermo.pka_from_bdfe(bdfe, e_red - d, m) == pytest.approx(thermo.pka_from_bdfe(bdfe, e_red, h), abs=1e-9)
+        assert thermo.hydricity_from_pka(pka, e_red - d, e_xplus - d, m) == pytest.approx(thermo.hydricity_from_pka(pka, e_red, e_xplus, h), abs=1e-9)
+        assert thermo.bdfe_oxidized(hyd, e_xh - d, m) == pytest.approx(thermo.bdfe_oxidized(hyd, e_xh, h), abs=1e-9)
+
+        for x, y, e in [(h, m, e_red), (m, h, e_red - d)]:
+            with pytest.raises(ValueError, match="h_from is vs"):
+                thermo.convert_bdfe(thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e, x), x), "pka", x, y)
+            typed = thermo.bdfe_from_e_vs_h2(thermo.on_set(e_vs_h2, "e_vs_h2", x), x)
+            assert thermo.convert_bdfe(typed, "e_vs_h2", x, y) == pytest.approx(thermo.bdfe_from_e_vs_h2(e_vs_h2, y), abs=1e-9)
+
+
 ### Check pKa(XH.+) from pKa(XH), E(X./X-) & E(XH.+/XH) vs straight from G
 def test_pka_oxidized():
     rng = random.Random(6)
