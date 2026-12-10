@@ -275,7 +275,8 @@ def pka_oxidized(pka_xh, e_red, e_xh):
 
 
 def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
-    """Return conditional potential of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
+    """Return conditional potential of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)
+       In another solvent ph is the pKa of an acid HA in that solvent w/ HA & A- in equal amounts (homoconjugation & ion pairing left out)"""
     _check_quantity(e_xh, "potential")
     _check_quantity(pka_xh, "pka")
     _check_quantity(pka_xhplus, "pka")
