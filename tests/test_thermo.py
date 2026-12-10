@@ -186,6 +186,19 @@ def test_pka_oxidized():
         assert thermo.pka_oxidized(pka, e_red, e_xh) == pytest.approx(thermo.pka(g["XH.+"], g["X."], p["H+"]), abs=1e-9)
 
 
+### Check form_present refuses a NaN G at e & pH: in the first form, in the second (the lowest w/o it), as e & as pH
+def test_form_present_nan():
+    forms = {"A": (0.0, 0, 0), "B": (5.0, 1, 1)}      # dg (kcal/mol), H+ & e- given off
+    assert thermo.form_present(forms, 0.5, 7) == "B"
+    nan = float("nan")
+    for x, e, ph, names in [({**forms, "A": (nan, 0, 0)}, 0.5, 7, "A"),
+                            ({**forms, "B": (nan, 1, 1)}, 0.5, 7, "B"),
+                            (forms, nan, 7, "A, B"),
+                            (forms, 0.5, nan, "A, B")]:
+        with pytest.raises(ValueError, match=f"G of {names} is NaN"):
+            thermo.form_present(x, e, ph)
+
+
 ### Check a result keeps its value, set & made_from through copy & pickle
 def test_copy_pickle():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")

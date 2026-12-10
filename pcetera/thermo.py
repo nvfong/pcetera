@@ -15,6 +15,7 @@ H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
 pka_oxidized, e_at_ph & e_at_ph_from_e_vs_h2 check the quantity only (e_at_ph_from_e_vs_h2 also refuses values from outside water).
+form_present refuses if the G of any form at e & pH is NaN (no form is skipped).
 
 @author: Nathan Fong
 """
@@ -294,4 +295,7 @@ def form_present(forms, e, ph):
     """Return the form w/ the lowest free energy at a potential e (V vs the electrode of the dg values) & pH
        forms = {name: (dg, n_h, n_e)} w/ dg (kcal/mol) of one start form -> each form + n_h H+ + n_e e- at pH 0 & 0 V"""
     g = {x: dg - n_h * R * T_REF * LN10 * ph - n_e * F * e for x, (dg, n_h, n_e) in forms.items()}     # G of each form at e & pH
+    nan = [x for x in g if g[x] != g[x]]       # NaN != NaN (math.isnan fails on arrays)
+    if nan:
+        raise ValueError(f"G of {', '.join(map(str, nan))} is NaN at this e & pH")
     return min(g, key=g.get)
