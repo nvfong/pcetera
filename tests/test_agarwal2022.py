@@ -290,3 +290,14 @@ def test_convert_other_electrode_e_vs_h2():
     assert bdfe == pytest.approx(84.623556, abs=5e-7)
     assert thermo.convert_bdfe(bdfe, "e_vs_h2", h, m) == pytest.approx(bdfe_m, abs=1e-9)
     assert thermo.convert_bdfe(bdfe_m, "e_vs_h2", m, h) == pytest.approx(bdfe, abs=1e-9)
+
+
+### Check 2,4,6-tBu3-phenol's E vs H2 made in DMSO (Table 6) & a pKa typed in DMSO are refused by e_at_ph_from_e_vs_h2 (water only)
+### Then Table 24's 1.15 & 0.85 typed on each set in water give what the plain numbers give
+def test_ph_upper_in_dmso():
+    d = thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc")
+    for x in [(d.e_vs_h2_from_pka(17.8, -0.674), 0.85), (1.15, d.on_set(0.85, "pka"))]:
+        with pytest.raises(ValueError, match="not water"):
+            thermo.e_at_ph_from_e_vs_h2(*x, 7)
+    for r in [thermo.RefSet("Agarwal 2022", "water", "SHE"), thermo.RefSet("Warren 2010", "water", "NHE")]:
+        assert thermo.e_at_ph_from_e_vs_h2(r.on_set(1.15, "e_vs_h2"), r.on_set(0.85, "pka"), 7) == thermo.e_at_ph_from_e_vs_h2(1.15, 0.85, 7)

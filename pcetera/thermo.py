@@ -14,6 +14,7 @@ Absolute reference values (G of H+, e-, H., H-, electrode potential) come from t
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
+pka_oxidized, e_at_ph & e_at_ph_from_e_vs_h2 check the quantity only (e_at_ph_from_e_vs_h2 also refuses values from outside water).
 
 @author: Nathan Fong
 """
@@ -130,13 +131,22 @@ def _names(h):
     return names
 
 
-def _check(value, quantity, h):
-    """Raise ValueError if value is a RefValue of another quantity, or from another set, solvent or electrode than h"""
-    ref_set, solvent, ref = _names(h)       # Read first (arrays too)
+def _check_quantity(value, quantity, solvent=None):
+    """Raise ValueError if value is a RefValue of another quantity, or from another solvent than solvent if given"""
     if not isinstance(value, RefValue):
         return
     if value.quantity != quantity:
         raise ValueError(f"value is {value.quantity}, not {quantity}")
+    if solvent not in (None, value.h_ref[1]):
+        raise ValueError(f"value from {' in '.join(x for x in value.h_ref if x)}, not {solvent}")
+
+
+def _check(value, quantity, h):
+    """Raise ValueError if value is a RefValue of another quantity, or from another set, solvent or electrode than h"""
+    ref_set, solvent, ref = _names(h)       # Read first (arrays too)
+    _check_quantity(value, quantity)
+    if not isinstance(value, RefValue):
+        return
     if value.h_ref[0] not in (None, ref_set) or value.h_ref[1] != solvent:
         raise ValueError(f"value from {' in '.join(x for x in value.h_ref if x)}, h is {ref_set} in {solvent}")
     if value.ref not in (None, ref):
@@ -257,17 +267,25 @@ class RefSet:
 
 def pka_oxidized(pka_xh, e_red, e_xh):
     """Return pKa of XH.+ (XH minus one e-) from pKa(XH), e_red = E(X./X-) & e_xh = E(XH.+/XH) (square scheme)"""
+    _check_quantity(pka_xh, "pka")
+    _check_quantity(e_red, "potential")
+    _check_quantity(e_xh, "potential")
     return pka_xh - F * (e_xh - e_red) / (R * T_REF * LN10)
 
 
 def e_at_ph(e_xh, pka_xh, pka_xhplus, ph):
-    """Return E of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
+    """Return conditional potential of XH.+/XH at a pH (V vs e_xh's electrode) from e_xh = E(XH.+/XH), pKa(XH) & pKa(XH.+)"""
+    _check_quantity(e_xh, "potential")
+    _check_quantity(pka_xh, "pka")
+    _check_quantity(pka_xhplus, "pka")
     h_plus = 10.0 ** -ph
     return e_xh + R * T_REF * LN10 / F * math.log10((h_plus + 10.0 ** -pka_xh) / (h_plus + 10.0 ** -pka_xhplus))
 
 
 def e_at_ph_from_e_vs_h2(e_vs_h2, pka_xh2, ph):
-    """Return E of X. + H+ + e- -> XH at a pH (V vs SHE, water) from its E vs H+/H2 & pKa(XH2+)"""
+    """Return conditional potential of X. + H+ + e- -> XH at a pH (V vs SHE, water) from its E vs H+/H2 & pKa(XH2+)"""
+    _check_quantity(e_vs_h2, "e_vs_h2", "water")
+    _check_quantity(pka_xh2, "pka", "water")
     h_plus = 10.0 ** -ph
     return e_vs_h2 - R * T_REF * LN10 / F * (ph - math.log10((h_plus + 10.0 ** -pka_xh2) / 10.0 ** -pka_xh2))
 

@@ -293,6 +293,11 @@ TAKES_SET = {"e_vs_h2_from_pka":    ("pka", "potential"),
              "bdfe_oxidized":       ("hydricity", "potential"),
              "convert_bdfe":        ("bdfe",)}
 
+### Functions taking no set & the quantity of each argument before the pH
+NO_SET = {"pka_oxidized":           ("pka", "potential", "potential"),
+          "e_at_ph":                ("potential", "pka", "pka"),
+          "e_at_ph_from_e_vs_h2":   ("e_vs_h2", "pka")}
+
 def _calls(name, r):
     """Return name called on r's h & as a method of RefSet r (convert_bdfe from r to r)"""
     if name == "convert_bdfe":
@@ -301,12 +306,16 @@ def _calls(name, r):
 
 
 ### Check each function refuses a labeled value of every other quantity on the same set in each argument, then its own from DMSO & from Agarwal 2022
-@pytest.mark.parametrize("name, quantities", TAKES_SET.items())
+### Functions taking no set: e_at_ph_from_e_vs_h2 on water's set, pka_oxidized & e_at_ph take their own from DMSO & Agarwal 2022, a pKa typed in DMSO taken as the pH
+@pytest.mark.parametrize("name, quantities", [*TAKES_SET.items(), *NO_SET.items()])
 def test_labels_refused(name, quantities):
     w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
     a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
     d = thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc")
-    for call in _calls(name, w):
+    if name == "e_at_ph_from_e_vs_h2":
+        w = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    ph = [] if name == "pka_oxidized" else [d.on_set(7.0, "pka")]
+    for call in _calls(name, w) if name in TAKES_SET else [lambda *x: getattr(thermo, name)(*x, *ph)]:
         call(*[1.0] * len(quantities))      # Plain numbers taken
         for i, q in enumerate(quantities):
             labeled = [(w.on_set(1.0, x), "value is") for x in QUANTITIES if x != q] + [(d.on_set(1.0, q), "value from")]
@@ -315,6 +324,9 @@ def test_labels_refused(name, quantities):
             for x, msg in labeled:
                 args = [1.0] * len(quantities)
                 args[i] = x
+                if name in ("pka_oxidized", "e_at_ph") and msg == "value from":
+                    assert call(*args) == call(*[float(y) for y in args])     # No set to compare w/
+                    continue
                 with pytest.raises(ValueError, match=msg):
                     call(*args)
 
