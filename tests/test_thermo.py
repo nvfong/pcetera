@@ -199,6 +199,25 @@ def test_form_present_nan():
             thermo.form_present(x, e, ph)
 
 
+### Check form_areas refuses a NaN G as form_present does, & gives no area to a form level everywhere w/ one before it
+### & no edge to a form level w/ two others along one line only (two pKas of 7), in any order
+def test_form_areas_nan_and_ties():
+    forms = {"A": (0.0, 0, 0), "B": (5.0, 1, 1)}      # dg (kcal/mol), H+ & e- given off
+    nan = float("nan")
+    for x, names in [({**forms, "A": (nan, 0, 0)}, "A"), ({**forms, "B": (nan, 1, 1)}, "B")]:
+        with pytest.raises(ValueError, match=f"G of {names} is NaN"):
+            thermo.form_areas(x, (0, 1), (0, 14))
+    areas, edges = thermo.form_areas({**forms, "C": (5.0, 1, 1)}, (0, 1), (0, 14))
+    assert sorted(areas) == ["A", "B"] and list(edges) == [("A", "B")]
+    rtln10 = thermo.R * 298.15 * thermo.LN10     # kcal/mol per pH unit
+    acid = {"H2A": (0.0, 0, 0), "HA": (rtln10 * 7, 1, 0), "A": (rtln10 * 14, 2, 0)}
+    for order in ["H2A HA A", "H2A A HA", "HA H2A A", "HA A H2A", "A H2A HA", "A HA H2A"]:
+        areas, edges = thermo.form_areas({x: acid[x] for x in order.split()}, (0, 1), (0, 14))
+        assert sorted(areas) == ["A", "H2A"] and [set(pair) for pair in edges] == [{"A", "H2A"}]
+        (ends,) = edges.values()
+        assert [p for end in sorted(ends, key=lambda q: q[1]) for p in end] == pytest.approx([7, 0, 7, 1])
+
+
 ### Check a result keeps its value, set & made_from through copy & pickle
 def test_copy_pickle():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")

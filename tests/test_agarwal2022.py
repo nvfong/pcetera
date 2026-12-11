@@ -213,6 +213,47 @@ def test_table24_ru_diagram():
     plt.close(fig)
 
 
+### Check the areas of the same forms (as test_table24_ru_forms builds them) for pH 0 to 14 & 0.2 to 1.4 V, any order
+### Eight edges, two between forms that are not one H+ or e- apart; 1e-6 to each side of each edge's middle, form_present gives its two forms
+### From pH 0.85 the window's side runs on RuIII-OH2's right edge: no area for RuIII-OH2 & none of its edges
+def test_table24_ru_areas():
+    rtln10 = thermo.R * 298.15 * thermo.LN10     # kcal/mol per pH unit
+    dg_iii = thermo.F * 1.02 + rtln10 * 0.85     # RuII-OH2 -> RuIII-OH + H+ + e-
+    forms = {"RuII-OH2":   (0.0, 0, 0),                     # dg from RuII-OH2 (kcal/mol), H+ & e- given off
+             "RuII-OH":    (rtln10 * 10.3, 1, 0),
+             "RuIII-OH2":  (thermo.F * 1.02, 0, 1),
+             "RuIII-OH":   (dg_iii, 1, 1),
+             "RuIV=O":     (dg_iii + thermo.F * 1.15, 2, 2)}
+    s = rtln10 / thermo.F                     # V per pH unit
+    e_low = 1.02 - s * (10.3 - 0.85)          # RuII-OH2 | RuIII-OH at pH 10.3, 0.460944
+    ph_up = (1.15 - e_low) / s                # RuIII-OH | RuIV=O at e_low, 11.647455
+    e_up = 1.15 - s * 0.85                    # RuIII-OH | RuIV=O at pH 0.85, 1.099715
+    edges = {("RuII-OH2", "RuIII-OH2"):  [(0, 1.02), (0.85, 1.02)],
+             ("RuII-OH2", "RuIII-OH"):   [(0.85, 1.02), (10.3, e_low)],
+             ("RuII-OH2", "RuII-OH"):    [(10.3, 0.2), (10.3, e_low)],
+             ("RuII-OH", "RuIII-OH"):    [(10.3, e_low), (ph_up, e_low)],
+             ("RuII-OH", "RuIV=O"):      [(ph_up, e_low), (14, e_low - s / 2 * (14 - ph_up))],      # 1 H+ & 2 e-, 0.391357 at 14
+             ("RuIII-OH2", "RuIII-OH"):  [(0.85, 1.02), (0.85, e_up)],
+             ("RuIII-OH2", "RuIV=O"):    [(0, e_up + 2 * s * 0.85), (0.85, e_up)],                  # 2 H+ & 1 e-, 1.200285 at 0
+             ("RuIII-OH", "RuIV=O"):     [(0.85, e_up), (ph_up, e_low)]}
+    from_085 = {pair: ends for pair, ends in edges.items() if "RuIII-OH2" not in pair}
+    for f in (forms, dict(reversed(forms.items()))):
+        for ph, pairs in [((0, 14), edges), ((0.85, 14), from_085)]:
+            areas, drawn = thermo.form_areas(f, (0.2, 1.4), ph)
+            assert sorted(areas) == sorted({x for pair in pairs for x in pair})
+            size = [abs(sum(p0 * v1 - p1 * v0 for (p0, v0), (p1, v1) in zip(a, a[1:] + a[:1]))) / 2 for a in areas.values()]
+            assert sum(size) == pytest.approx((ph[1] - ph[0]) * 1.2)      # corners in order, so the areas add up to the window
+            drawn = {frozenset(pair): [p for end in ends for p in end] for pair, ends in drawn.items()}
+            assert sorted(drawn, key=sorted) == sorted(map(frozenset, pairs), key=sorted)
+            for pair, ends in pairs.items():
+                a, b = ends
+                assert drawn[frozenset(pair)] in (pytest.approx([*a, *b], abs=1e-6), pytest.approx([*b, *a], abs=1e-6))
+                (p0, v0), (p1, v1) = ends
+                p, v, n = (p0 + p1) / 2, (v0 + v1) / 2, math.hypot(v1 - v0, p1 - p0)
+                sides = {thermo.form_present(forms, v + k * 1e-6 * (p1 - p0) / n, p - k * 1e-6 * (v1 - v0) / n) for k in (1, -1)}
+                assert sides == set(pair)
+
+
 ### Check phenol in water (Table 6) through a RefSet: same numbers & labels as w/ h, & the two ways mixed
 ### Then refusals: E vs H2 from another solvent, wrong electrode, unknown solvent or set, hydride constant
 def test_refset():

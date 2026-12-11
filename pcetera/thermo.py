@@ -15,7 +15,7 @@ H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
 pka_oxidized, e_at_ph & e_at_ph_from_e_vs_h2 check the quantity only (e_at_ph_from_e_vs_h2 also refuses values from outside water).
-form_present refuses if the G of any form at e & pH is NaN (no form is skipped).
+form_present & form_areas refuse if the G of any form at e & pH is NaN (no form is skipped).
 
 @author: Nathan Fong
 """
@@ -301,3 +301,36 @@ def form_present(forms, e, ph):
     if nan:
         raise ValueError(f"G of {', '.join(map(str, nan))} is NaN at this e & pH")
     return min(g, key=g.get)
+
+
+def form_areas(forms, e, ph):
+    """Return where each form has the lowest free energy in the window e = (e1, e2) & ph = (ph1, ph2), forms, e & ph as for form_present
+       areas = {name: [(ph, e), ...]} corners in order, forms w/o an area left out
+       edges = {(a, b): ((ph, e), (ph, e))} where the areas of a & b meet, the sides of the window left out"""
+    areas, edges = {}, {}
+    for x, (dg, n_h, n_e) in forms.items():
+        # Start from the window & cut off the side of the line where each other form y is lower
+        area = [(ph[0], e[0], None), (ph[1], e[0], None), (ph[1], e[1], None), (ph[0], e[1], None)]     # corner & the form across the next side
+        for y, (dg_y, n_h_y, n_e_y) in forms.items():
+            if y == x or not area:
+                continue
+            d = [dg - dg_y - (n_h - n_h_y) * R * T_REF * LN10 * p - (n_e - n_e_y) * F * v for p, v, _ in area]     # G of x less G of y
+            d = [0.0 if abs(z) < 1e-9 else z for z in d]       # level to 1e-9 kcal/mol, so a window side on a line leaves no sliver
+            cut = []
+            for i, (p, v, side) in enumerate(area):
+                j = (i + 1) % len(area)
+                if not d[i] > 0:      # NaN kept, so form_present refuses it below
+                    cut.append((p, v, y if d[i] == 0 and d[j] > 0 else side))
+                if d[i] < 0 < d[j] or d[j] < 0 < d[i]:
+                    t = d[i] / (d[i] - d[j])
+                    cut.append((p + t * (area[j][0] - p), v + t * (area[j][1] - v), y if d[i] < 0 else side))
+            area = cut if len(cut) > 2 else []      # a line or a point is no area
+        # A form level everywhere w/ one before it gets no area (as form_present picks), a NaN G is refused
+        if area and form_present(forms, sum(v for _, v, _ in area) / len(area), sum(p for p, _, _ in area) / len(area)) == x:
+            areas[x] = [(p, v) for p, v, _ in area]
+            for i, (p, v, y) in enumerate(area):
+                if y is not None and (y, x) not in edges:
+                    edges[(x, y)] = ((p, v), area[(i + 1) % len(area)][:2])
+    if len(areas) < len(forms):       # again w/o the forms that got no area, so no edge names one
+        return form_areas({x: forms[x] for x in areas}, e, ph)
+    return areas, edges
