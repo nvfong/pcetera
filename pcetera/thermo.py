@@ -294,7 +294,8 @@ def e_at_ph_from_e_vs_h2(e_vs_h2, pka_xh2, ph):
 
 def form_present(forms, e, ph):
     """Return the form w/ the lowest free energy at a potential e (V vs the electrode of the dg values) & pH
-       forms = {name: (dg, n_h, n_e)} w/ dg (kcal/mol) of one start form -> each form + n_h H+ + n_e e- at pH 0 & 0 V"""
+       forms = {name: (dg, n_h, n_e)} w/ dg (kcal/mol) of one start form -> each form + n_h H+ + n_e e- at pH 0 & 0 V
+       In another solvent ph is the pKa of an acid HA in that solvent w/ HA & A- in equal amounts (homoconjugation & ion pairing left out)"""
     g = {x: dg - n_h * R * T_REF * LN10 * ph - n_e * F * e for x, (dg, n_h, n_e) in forms.items()}     # G of each form at e & pH
     nan = [x for x in g if g[x] != g[x]]       # NaN != NaN (math.isnan fails on arrays)
     if nan:
