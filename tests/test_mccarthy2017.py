@@ -91,3 +91,31 @@ def test_p1227_areas():
             for pair, ends in edges.items():
                 a, b = ends
                 assert drawn[frozenset(pair)] in (pytest.approx([*a, *b], abs=1e-6), pytest.approx([*b, *a], abs=1e-6))
+
+
+### Check the drawn areas of the same forms (as test_p1227_areas): lines on the edges, dashed where only H+ moves, one label in each area
+### Each label where its form lies lowest by 0.1 kcal/mol or more; below 11 one line & two labels
+def test_p1227_diagram():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    from pcetera import plot
+    rtln10 = thermo.R * 298.15 * thermo.LN10     # kcal/mol per pKa unit
+    forms = {"[1(H)]+":   (0.0, 0, 0),                              # dg from [1(H)]+ (kcal/mol), H+ & e- given off
+             "1":         (rtln10 * 15.2, 1, 0),
+             "[1(H)]2+":  (thermo.F * 0.01, 0, 1),
+             "[1]+":      (rtln10 * 15.2 + thermo.F * -0.20, 1, 1)}
+    dashed = [{"[1(H)]2+", "[1]+"}, {"[1(H)]+", "1"}]       # only H+ moves across these two
+    for ph, n_lines, labels in [((6, 22), 5, ["1", "[1(H)]+", "[1(H)]2+", "[1]+"]), ((6, 11), 1, ["[1(H)]+", "[1(H)]2+"])]:
+        fig = plot.plot_form_areas(forms, (-0.30, 0.15), ph, "Fc+/Fc")
+        ax = fig.axes[0]
+        areas, edges = thermo.form_areas(forms, (-0.30, 0.15), ph)
+        lines = sorted((sorted(zip(line.get_xdata(), line.get_ydata())), line.get_linestyle()) for line in ax.get_lines())
+        assert len(lines) == n_lines
+        assert lines == sorted((sorted(ends), "--" if {a, b} in dashed else "-") for (a, b), ends in edges.items())
+        assert sorted(t.get_text() for t in ax.texts) == labels
+        for t in ax.texts:
+            p, v = t.get_position()
+            g = sorted(dg - n_h * rtln10 * p - n_e * thermo.F * v for dg, n_h, n_e in forms.values())
+            assert thermo.form_present(forms, v, p) == t.get_text() and g[1] - g[0] >= 0.1
+        assert (ax.get_xlim(), ax.get_ylim()) == (ph, (-0.30, 0.15))
+        assert (ax.get_xlabel(), ax.get_ylabel()) == ("pH", "E (V vs Fc+/Fc)")
+        plt.close(fig)

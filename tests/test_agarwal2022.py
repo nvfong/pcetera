@@ -254,6 +254,33 @@ def test_table24_ru_areas():
                 assert sides == set(pair)
 
 
+### Check the drawn areas of the same forms (as test_table24_ru_areas): lines on the edges, dashed where only H+ moves, five labels
+### Each label where its form lies lowest by 0.1 kcal/mol or more
+def test_table24_ru_areas_drawn():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    from pcetera import plot
+    rtln10 = thermo.R * 298.15 * thermo.LN10     # kcal/mol per pH unit
+    dg_iii = thermo.F * 1.02 + rtln10 * 0.85     # RuII-OH2 -> RuIII-OH + H+ + e-
+    forms = {"RuII-OH2":   (0.0, 0, 0),                     # dg from RuII-OH2 (kcal/mol), H+ & e- given off
+             "RuII-OH":    (rtln10 * 10.3, 1, 0),
+             "RuIII-OH2":  (thermo.F * 1.02, 0, 1),
+             "RuIII-OH":   (dg_iii, 1, 1),
+             "RuIV=O":     (dg_iii + thermo.F * 1.15, 2, 2)}
+    dashed = [{"RuII-OH2", "RuII-OH"}, {"RuIII-OH2", "RuIII-OH"}]       # only H+ moves across these two
+    fig = plot.plot_form_areas(forms, (0.2, 1.4), (0, 14), "SHE")
+    ax = fig.axes[0]
+    areas, edges = thermo.form_areas(forms, (0.2, 1.4), (0, 14))
+    lines = sorted((sorted(zip(line.get_xdata(), line.get_ydata())), line.get_linestyle()) for line in ax.get_lines())
+    assert lines == sorted((sorted(ends), "--" if {a, b} in dashed else "-") for (a, b), ends in edges.items())
+    assert sorted(t.get_text() for t in ax.texts) == sorted(forms)
+    for t in ax.texts:
+        p, v = t.get_position()
+        g = sorted(dg - n_h * rtln10 * p - n_e * thermo.F * v for dg, n_h, n_e in forms.values())
+        assert thermo.form_present(forms, v, p) == t.get_text() and g[1] - g[0] >= 0.1
+    assert (ax.get_xlabel(), ax.get_ylabel()) == ("pH", "E (V vs SHE)")
+    plt.close(fig)
+
+
 ### Check phenol in water (Table 6) through a RefSet: same numbers & labels as w/ h, & the two ways mixed
 ### Then refusals: E vs H2 from another solvent, wrong electrode, unknown solvent or set, hydride constant
 def test_refset():
