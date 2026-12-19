@@ -9,7 +9,9 @@ so they catch sign/bookkeeping errors
 """
 
 ### Python modules to import
+import collections.abc
 import copy
+import itertools
 import pickle
 import random
 import pytest
@@ -218,14 +220,6 @@ def test_form_areas_nan_and_ties():
         assert [p for end in sorted(ends, key=lambda q: q[1]) for p in end] == pytest.approx([7, 0, 7, 1])
 
 
-### Check a result keeps its value, set & made_from through copy & pickle
-def test_copy_pickle():
-    w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
-    e = thermo.e_vs_h2_from_pka(38.9, -2.03, w)
-    for e2 in [copy.copy(e), copy.deepcopy(e), copy.deepcopy({"e": e})["e"], pickle.loads(pickle.dumps(e))]:
-        assert e2 == e and e2.h_ref == ("Wiedner 2016", "mecn") and e2.made_from == "pka"
-
-
 ### Check a typed potential & a result made from a pKa keep their whole label through copy & pickle
 def test_copy_pickle_label():
     w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
@@ -385,3 +379,100 @@ def test_scalar_types_labeled(name, quantities):
 def test_whole_number_set():
     h = {"set": "made up", "solvent": "none", "ref": "none", "c_g": 54}
     assert type(thermo.convert_bdfe(85, "pka", h, h)) is thermo.RefValue
+
+
+### Same on the caller's own RefSet
+def test_whole_number_refset():
+    m = thermo.RefSet("made up", "none", "none", c_g=54)
+    assert type(m.convert_bdfe(85, "pka", m)) is thermo.RefValue
+
+
+### Check RefSet refuses None as a name, constants w/ a stored set's name (also in a solvent it doesn't store) & a new name w/o constants (KeyError)
+### Then every other mix of constants: C_G w/ the pair disagreeing (water, 57.6 vs 52.8 & 0.0) & agreeing (MeCN), & a misspelt name
+def test_refset_refused():
+    for args in [(None, "water", "SHE"), ("Agarwal 2022", None, "SHE"), ("Agarwal 2022", "water", None)]:
+        with pytest.raises((KeyError, ValueError)):
+            thermo.RefSet(*args)
+        with pytest.raises(ValueError, match="None isn't a name"):
+            thermo.RefSet(*["made up" if x == "Agarwal 2022" else x for x in args], c_g=57.6)
+    for solvent in ("water", "benzene"):
+        with pytest.raises(ValueError, match="stored set"):
+            thermo.RefSet("Agarwal 2022", solvent, "SHE", dgf_h=52.8, e_h2=0.0)
+    with pytest.raises(KeyError):
+        thermo.RefSet("made up", "water", "SHE")
+
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    allowed = [{"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}]
+    for values in [{"dgf_h": 52.8, "e_h2": 0.0, "c_g": 57.6, "dg_hminus": 26.0}, {"dgf_h": a.h["dgf_h"], "e_h2": a.h["e_h2"], "c_g": a.c_g(), "dg_hminus": 26.0}]:
+        refused = 0
+        for names in [x for n in range(1, 5) for x in itertools.combinations(values, n)]:
+            if set(names) in allowed:
+                thermo.RefSet("made up", "water", "SHE", **{x: values[x] for x in names})
+                continue
+            with pytest.raises(ValueError, match="given, need"):
+                thermo.RefSet("made up", "water", "SHE", **{x: values[x] for x in names})
+            refused += 1
+        assert refused == 11
+    for constants in [{"dgf_h": 52.8, "e_H2": 0.0}, {"dgf_h": 52.8, "e_h2": 0.0, "dgf": 52.8}]:
+        with pytest.raises(ValueError, match="given, need"):
+            thermo.RefSet("made up", "water", "SHE", **constants)
+
+
+### Check the caller's own set leaves H_REF as it was & isn't stored (get_h_ref & RefSet w/o constants refuse its name)
+### & a second one w/ that name & other constants can be made
+def test_refset_own_not_stored():
+    before = copy.deepcopy(thermo.H_REF)
+    m = thermo.RefSet("my lab", "water", "SHE", dgf_h=52.8, e_h2=0.0)
+    assert thermo.H_REF == before
+    with pytest.raises(KeyError):
+        thermo.get_h_ref("my lab", "water", "SHE")
+    with pytest.raises(KeyError):
+        thermo.RefSet("my lab", "water", "SHE")
+    m2 = thermo.RefSet("my lab", "water", "SHE", dgf_h=52.8, e_h2=-0.20)
+    assert (m.h["e_h2"], m2.h["e_h2"]) == (0.0, -0.20)
+
+
+def _fixed(r):
+    """Check no attribute of RefSet r can be set, & no key of a mapping it has can be set or deleted"""
+    names = [x for x in dir(r) if not x.startswith("__")]
+    assert "h" in names
+    for x in names:
+        with pytest.raises(AttributeError):
+            setattr(r, x, 0)
+        value = getattr(r, x)
+        if isinstance(value, collections.abc.Mapping):
+            for k in [*value, "new"]:
+                with pytest.raises(TypeError):
+                    value[k] = 0
+            for k in value:
+                with pytest.raises(TypeError):
+                    del value[k]
+
+
+### Check nothing in a stored set or the caller's own changes once made: set directly, through the mapping its constants came in, or through H_REF
+### Then phenol's BDFE (84.660303) on a fresh Agarwal 2022 set in water converts w/ pka onto each & comes back the same
+def test_refset_fixed():
+    own = {"dgf_h": 52.8, "e_h2": 0.0}
+    sets = [thermo.RefSet("Agarwal 2022", "water", "SHE"), thermo.RefSet("my water", "water", "SHE", **own)]
+    h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
+    bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(10.0, 0.79, h), h)
+    assert bdfe == pytest.approx(84.660303, abs=5e-7)
+    own["e_h2"] = -0.20
+    thermo.H_REF["Agarwal 2022"]["water"]["e_h2"] = -0.20
+    try:
+        for r in sets:
+            _fixed(r)
+            assert thermo.convert_bdfe(bdfe, "pka", h, r.h) == bdfe
+    finally:
+        thermo.H_REF["Agarwal 2022"]["water"]["e_h2"] = h["e_h2"]
+
+
+### Check a stored set & the caller's own come back from copy, deepcopy & pickle w/ the same numbers & labels (phenol in water), as fixed as the set
+def test_refset_copy_pickle():
+    for r in [thermo.RefSet("Agarwal 2022", "water", "SHE"), thermo.RefSet("my water", "water", "SHE", dgf_h=52.8, e_h2=0.0)]:
+        bdfe = r.bdfe_from_e_vs_h2(r.e_vs_h2_from_pka(10.0, 0.79))
+        for r2 in [copy.copy(r), copy.deepcopy(r), copy.deepcopy({"r": r})["r"], pickle.loads(pickle.dumps(r))]:
+            bdfe2 = r2.bdfe_from_e_vs_h2(r2.e_vs_h2_from_pka(10.0, 0.79))
+            assert type(r2) is thermo.RefSet and bdfe2 == bdfe and (bdfe2.h_ref, bdfe2.made_from) == (bdfe.h_ref, bdfe.made_from)
+            assert r2.pka_from_bdfe(bdfe, 0.79) == r.pka_from_bdfe(bdfe2, 0.79)
+            _fixed(r2)

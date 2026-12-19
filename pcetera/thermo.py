@@ -12,6 +12,7 @@ Each one is the free energy of a single transfer, written as a loss:
 Energies in kcal/mol, solution phase, 1 M standard state.
 Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
+RefSet holds one set, stored or the caller's own w/ constants (dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus, other mixes refused), fixed once made.
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
 pka_oxidized, e_at_ph & e_at_ph_from_e_vs_h2 check the quantity only (e_at_ph_from_e_vs_h2 also refuses values from outside water).
@@ -23,6 +24,7 @@ form_present & form_areas refuse if the G of any form at e & pH is NaN (no form 
 ### Python modules to import
 import math
 import numbers
+import types
 
 
 ### Physical constants (2019 SI, exact except the hartree)
@@ -231,11 +233,31 @@ def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
     return _mark(bdfe_xh - const(h_from) + const(h_to), "bdfe", h_to, made_from)
 
 
-### Class to hold one set's h, so the functions taking h are called w/o it
+### Class to hold one set, stored or the caller's own, fixed once made, so the functions taking h are called w/o it
 class RefSet:
-    """h of one set, solvent & electrode (from get_h_ref) w/ the functions taking h as methods, same arguments w/o h"""
-    def __init__(self, ref_set, solvent, ref):
-        self.h = get_h_ref(ref_set, solvent, ref)
+    """h of one set, solvent & electrode w/ the functions taking h as methods, same arguments w/o h
+       A stored set by its name (get_h_ref), or the caller's own by a name not in H_REF & its constants, named as in H_REF:
+       dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus (any other mix refused); nothing in a set can be changed once made"""
+    def __init__(self, ref_set, solvent, ref, **constants):
+        if not constants:
+            h = get_h_ref(ref_set, solvent, ref)
+        elif ref_set in H_REF:
+            raise ValueError(f"{ref_set} is a stored set, its constants can't be given")
+        elif set(constants) not in ({"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}):
+            raise ValueError(f"constants {', '.join(sorted(constants))} given, need dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus")
+        else:
+            h = dict(constants, set=ref_set, solvent=solvent, ref=ref)
+        _names(h)       # None refused
+        self.__setstate__(h)
+
+    def __getstate__(self):     # copy & pickle carry h as a dict, __setstate__ fixes it again
+        return dict(self.h)
+
+    def __setstate__(self, h):
+        object.__setattr__(self, "h", types.MappingProxyType(h))      # read only, on a dict only this set holds
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f"RefSet can't be changed once made, {name} not set")
 
     def c_g(self):
         return c_g(self.h)

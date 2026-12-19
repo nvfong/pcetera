@@ -128,6 +128,20 @@ def test_refset():
         thermo.RefSet("Warren 2010", "water", "SHE")
 
 
+### Check phenol's printed BDFE (89.5) on the caller's own set w/ this set's C_G: the stored set's numbers, labeled w/ its own name
+def test_refset_own():
+    r = thermo.RefSet("Warren 2010", "water", "NHE")
+    m = thermo.RefSet("my water", "water", "NHE", **{k: v for k, v in thermo.H_REF["Warren 2010"]["water"].items() if k != "ref"})
+    bdfe, bdfe_m = r.on_set(89.5, "bdfe"), m.on_set(89.5, "bdfe")
+    pka, pka_m = r.pka_from_bdfe(bdfe, 0.79), m.pka_from_bdfe(bdfe_m, 0.79)
+    assert pka_m == pka == pytest.approx(10.029098, abs=5e-7)
+    assert m.convert_bdfe(bdfe_m, "pka", m) == r.convert_bdfe(bdfe, "pka", r)
+    assert m.c_g() == r.c_g()
+    assert (bdfe_m.h_ref, pka_m.h_ref) == (("my water", "water"),) * 2
+    with pytest.raises(ValueError, match="value from my water"):
+        r.pka_from_bdfe(bdfe_m, 0.79)
+
+
 ### Check phenol's printed BDFE (89.5) gives a pKa labeled w/ this set, & its E (0.79 vs NHE) typed here is refused by Agarwal 2022 (SHE)
 def test_pka_labeled():
     h = thermo.get_h_ref("Warren 2010", "water", "NHE")

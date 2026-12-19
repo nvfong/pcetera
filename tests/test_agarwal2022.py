@@ -308,6 +308,30 @@ def test_refset():
         a.c_hyd()
 
 
+### Check phenol in water (Table 6) on the caller's own set w/ this set's constants: the stored set's numbers, labeled w/ its own name
+### & a value made on one is refused by the other (the label reads names, not constants)
+def test_refset_own():
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    m = thermo.RefSet("my water", "water", "SHE", **{k: v for k, v in thermo.H_REF["Agarwal 2022"]["water"].items() if k != "ref"})
+    e, e_m = a.e_vs_h2_from_pka(10.0, 0.79), m.e_vs_h2_from_pka(10.0, 0.79)
+    bdfe, bdfe_m = a.bdfe_from_e_vs_h2(e), m.bdfe_from_e_vs_h2(e_m)
+    assert (e_m, bdfe_m) == (e, bdfe)
+    assert (e, bdfe) == pytest.approx((1.381593, 84.660303), abs=5e-7)
+    assert m.pka_from_bdfe(bdfe_m, 0.79) == a.pka_from_bdfe(bdfe, 0.79)
+    assert m.convert_bdfe(bdfe_m, "pka", m) == a.convert_bdfe(bdfe, "pka", a)
+    typed, typed_m = a.bdfe_from_e_vs_h2(a.on_set(1.38, "e_vs_h2")), m.bdfe_from_e_vs_h2(m.on_set(1.38, "e_vs_h2"))
+    assert m.convert_bdfe(typed_m, "e_vs_h2", m) == a.convert_bdfe(typed, "e_vs_h2", a)
+    assert m.c_g() == a.c_g()
+    assert (e_m.h_ref, bdfe_m.h_ref, bdfe_m.made_from, typed_m.h_ref) == (("my water", "water"), ("my water", "water"), "pka", ("my water", "water"))
+    for r in (a, m):
+        with pytest.raises(KeyError):
+            r.c_hyd()
+    with pytest.raises(ValueError, match="value from my water"):
+        a.pka_from_bdfe(bdfe_m, 0.79)
+    with pytest.raises(ValueError, match="value from Agarwal 2022"):
+        m.pka_from_bdfe(bdfe, 0.79)
+
+
 ### Check 2,4,6-tBu3-phenol's pKa & E (Table 6) typed in DMSO are refused in water, & the E as an E vs H2
 ### Then the printed BDFE from both on DMSO's set
 def test_typed_in_dmso():
@@ -358,6 +382,22 @@ def test_convert_other_electrode_e_vs_h2():
     assert bdfe == pytest.approx(84.623556, abs=5e-7)
     assert thermo.convert_bdfe(bdfe, "e_vs_h2", h, m) == pytest.approx(bdfe_m, abs=1e-9)
     assert thermo.convert_bdfe(bdfe_m, "e_vs_h2", m, h) == pytest.approx(bdfe, abs=1e-9)
+
+
+### Check phenol in water (Table 6) gives the same BDFE on the caller's own set 0.20 V above SHE, E 0.79 -> 0.59 & E(H+/H2) 0.0 -> -0.20
+### & convert_bdfe w/ pka between it & this set is refused both ways, labeled or plain, & a potential typed on it is refused here
+def test_refset_own_electrode():
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    m = thermo.RefSet("made up", "water", "SHE + 0.20 V", dgf_h=52.8, e_h2=-0.20)
+    bdfe = a.bdfe_from_e_vs_h2(a.e_vs_h2_from_pka(10.0, 0.79))
+    bdfe_m = m.bdfe_from_e_vs_h2(m.e_vs_h2_from_pka(10.0, 0.59))
+    assert bdfe == pytest.approx(84.660303, abs=5e-7)
+    assert bdfe_m == pytest.approx(bdfe, abs=1e-9)
+    for x, r_from, r_to in [(bdfe, a, m), (84.66, a, m), (bdfe_m, m, a), (84.66, m, a)]:
+        with pytest.raises(ValueError, match="h_from is vs"):
+            r_from.convert_bdfe(x, "pka", r_to)
+    with pytest.raises(ValueError, match="value vs SHE"):
+        a.e_vs_h2_from_pka(10.0, m.on_set(0.59, "potential"))
 
 
 ### Check 2,4,6-tBu3-phenol's E vs H2 made in DMSO (Table 6) & a pKa typed in DMSO are refused by e_at_ph_from_e_vs_h2 (water only)

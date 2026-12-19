@@ -137,6 +137,39 @@ def test_refset():
     assert (w.c_g(), w.c_hyd()) == (thermo.c_g(W), thermo.c_hyd(W))
 
 
+### Check HCo(dppe)2 & [HCo(dppe)2]+ (Scheme 15) on the caller's own set w/ this set's constants: the stored set's numbers, labeled w/ its own name
+def test_refset_own():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    m = thermo.RefSet("my mecn", "mecn", "Fc+/Fc", **{k: v for k, v in thermo.H_REF["Wiedner 2016"]["mecn"].items() if k != "ref"})
+    hyd, hyd_m = w.hydricity_from_pka(38.9, -2.03, -1.56), m.hydricity_from_pka(38.9, -2.03, -1.56)
+    bdfe_co2, bdfe_co2_m = w.bdfe_oxidized(hyd, -1.16), m.bdfe_oxidized(hyd_m, -1.16)
+    pka_co2, pka_co2_m = w.pka_from_bdfe(bdfe_co2, -1.56), m.pka_from_bdfe(bdfe_co2_m, -1.56)
+    assert (hyd_m, bdfe_co2_m, pka_co2_m) == (hyd, bdfe_co2, pka_co2)
+    assert (hyd, bdfe_co2, pka_co2) == pytest.approx((49.881842, 50.632078, 24.193956), abs=5e-7)
+    assert m.bdfe_from_e_vs_h2(m.e_vs_h2_from_pka(38.9, -2.03)) == w.bdfe_from_e_vs_h2(w.e_vs_h2_from_pka(38.9, -2.03))
+    assert m.convert_bdfe(bdfe_co2_m, "pka", m) == w.convert_bdfe(bdfe_co2, "pka", w)
+    assert (m.c_g(), m.c_hyd()) == (w.c_g(), w.c_hyd())
+    assert (hyd_m.h_ref, bdfe_co2_m.h_ref, pka_co2_m.h_ref) == (("my mecn", "mecn"),) * 3
+
+
+### Check the caller's own set w/ C_G 53.6 & H. + e- -> H- 26.0 (Table 1) gives C_hyd 79.6 & the numbers of HCo(dppe)2 above as this set does
+### & refuses E vs H2 (no dGf(H.) or E(H+/H2)), as Warren 2010 does
+def test_refset_own_c_g():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    m = thermo.RefSet("my mecn", "mecn", "Fc+/Fc", c_g=53.6, dg_hminus=26.0)
+    assert m.c_hyd() == pytest.approx(79.6, abs=1e-9)
+    hyd, hyd_w = m.hydricity_from_pka(38.9, -2.03, -1.56), w.hydricity_from_pka(38.9, -2.03, -1.56)
+    bdfe_co2, bdfe_co2_w = m.bdfe_oxidized(hyd, -1.16), w.bdfe_oxidized(hyd_w, -1.16)
+    pka_co2, pka_co2_w = m.pka_from_bdfe(bdfe_co2, -1.56), w.pka_from_bdfe(bdfe_co2_w, -1.56)
+    assert (hyd, bdfe_co2, pka_co2) == pytest.approx((hyd_w, bdfe_co2_w, pka_co2_w), abs=1e-9)
+    with pytest.raises(KeyError):
+        m.e_vs_h2_from_pka(38.9, -2.03)
+    with pytest.raises(KeyError):
+        m.bdfe_from_e_vs_h2(0.30)
+    with pytest.raises(KeyError):
+        m.convert_bdfe(m.on_set(59.9, "bdfe"), "e_vs_h2", m)
+
+
 ### Check a RefSet on this set & one on Agarwal 2022 used in turn (HCo(dppe)2, [HPt(EtXantphos)2]+): each gives its own set's numbers
 ### & a result from one is refused by the other, then convert_bdfe from this set to Agarwal 2022 & its refusals
 def test_refset_side_by_side():
