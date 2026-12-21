@@ -14,6 +14,7 @@ import copy
 import itertools
 import pickle
 import random
+from types import MappingProxyType, SimpleNamespace
 import pytest
 from pcetera import thermo
 
@@ -28,12 +29,12 @@ def _draw(rng):
     return g, p, rng.uniform(-5, 5)
 
 def _rand_h_ref(p, e_ref, rng):
-    """Return a made-up H_REF entry matching the particles & electrode of a draw"""
+    """Return a made-up set (the caller's own RefSet) matching the particles & electrode of a draw"""
     c_g = p["H."] - p["H+"] - p["e-"] + thermo.F * e_ref
     e_h2 = rng.uniform(-1, 1)       # Any split of C_G into dGf(H.) & E(H+/H2)
-    return {"set": "made up", "solvent": "none", "ref": "none",
-            "dgf_h": c_g + thermo.F * e_h2, "e_h2": e_h2,
-            "dg_hminus": p["H-"] - p["H."] - p["e-"] + thermo.F * e_ref}
+    return thermo.RefSet("made up", "none", "none",
+                         dgf_h=c_g + thermo.F * e_h2, e_h2=e_h2,
+                         dg_hminus=p["H-"] - p["H."] - p["e-"] + thermo.F * e_ref)
 
 def _quantities(g, p, e_ref):
     """Return pKa, E(X./X-), BDFE & hydricity of XH"""
@@ -155,7 +156,7 @@ def test_electrode_moved():
         g, p, e_ref = _draw(rng)
         h = _rand_h_ref(p, e_ref, rng)
         d = rng.uniform(-1, 1)
-        m = dict(h, ref="moved", e_h2=h["e_h2"] - d, dg_hminus=h["dg_hminus"] + thermo.F * d)
+        m = thermo.RefSet("made up", "none", "moved", dgf_h=h.h["dgf_h"], e_h2=h.h["e_h2"] - d, dg_hminus=h.h["dg_hminus"] + thermo.F * d)
         pka = thermo.pka(g["XH"], g["X-"], p["H+"])
         e_red = thermo.potential(g["X-"], g["X."], p["e-"], e_ref, n=1)     # E(X./X-)
         e_xplus = thermo.potential(g["X."], g["X+"], p["e-"], e_ref, n=1)   # E(X+/X.)
@@ -230,18 +231,18 @@ def test_copy_pickle_label():
             assert x2 == x and (x2.quantity, x2.h_ref, x2.ref, x2.made_from) == label
 
 
-### Check an h w/o its set, solvent or electrode (not from get_h_ref) raises KeyError
+### Check an h w/o its set, solvent or electrode (a dict, not a RefSet) is refused
 def test_h_without_set():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     for name in ("set", "solvent", "ref"):
-        own = {k: v for k, v in w.items() if k != name}
-        with pytest.raises(KeyError):
+        own = {k: v for k, v in w.h.items() if k != name}
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.e_vs_h2_from_pka(38.9, -2.03, own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_from_e_vs_h2(1.38, own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_oxidized(49.9, -1.16, own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.convert_bdfe(59.9, "pka", w, own)
 
 
@@ -250,14 +251,14 @@ def test_h_without_set_array():
     np = pytest.importorskip("numpy")
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     for name in ("set", "solvent", "ref"):
-        own = {k: v for k, v in w.items() if k != name}
-        with pytest.raises(KeyError):
+        own = {k: v for k, v in w.h.items() if k != name}
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.e_vs_h2_from_pka(np.array([38.9]), np.array([-2.03]), own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_from_e_vs_h2(np.array([1.38]), own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_oxidized(np.array([49.9]), np.array([-1.16]), own)
-        with pytest.raises(KeyError):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.convert_bdfe(np.array([59.9]), "pka", w, own)
 
 
@@ -265,20 +266,20 @@ def test_h_without_set_array():
 def test_h_set_none():
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
-    own = dict(w, set=None)
-    with pytest.raises(ValueError):
+    own = dict(w.h, set=None)
+    with pytest.raises(ValueError, match="not a RefSet"):
         thermo.pka_from_bdfe(thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(38.9, -2.03, own), own), -2.03, a)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="not a RefSet"):
         thermo.bdfe_oxidized(thermo.hydricity_from_pka(38.9, -2.03, -1.56, own), -1.16, w)
-    with pytest.raises(ValueError):
-        thermo.pka_from_bdfe(thermo.convert_bdfe(59.9, "pka", w, dict(a, set=None)), -2.03, a)
-    with pytest.raises(ValueError):
-        thermo.e_vs_h2_from_pka(38.9, thermo.on_set(-2.03, "potential", dict(a, ref=None)), w)
+    with pytest.raises(ValueError, match="not a RefSet"):
+        thermo.pka_from_bdfe(thermo.convert_bdfe(59.9, "pka", w, dict(a.h, set=None)), -2.03, a)
+    with pytest.raises(ValueError, match="not a RefSet"):
+        thermo.e_vs_h2_from_pka(38.9, thermo.on_set(-2.03, "potential", dict(a.h, ref=None)), w)
     for name in ("set", "solvent", "ref"):
-        own = {**w, name: None}
-        with pytest.raises(ValueError, match="None isn't a name"):
+        own = {**w.h, name: None}
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_from_e_vs_h2(1.38, own)
-        with pytest.raises(ValueError, match="None isn't a name"):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.convert_bdfe(59.9, "pka", w, own)
 
 
@@ -287,14 +288,14 @@ def test_h_set_none_array():
     np = pytest.importorskip("numpy")
     w = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
     for name in ("set", "solvent", "ref"):
-        own = {**w, name: None}
-        with pytest.raises(ValueError, match="None isn't a name"):
+        own = {**w.h, name: None}
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.e_vs_h2_from_pka(np.array([38.9]), np.array([-2.03]), own)
-        with pytest.raises(ValueError, match="None isn't a name"):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_from_e_vs_h2(np.array([1.38]), own)
-        with pytest.raises(ValueError, match="None isn't a name"):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.bdfe_oxidized(np.array([49.9]), np.array([-1.16]), own)
-        with pytest.raises(ValueError, match="None isn't a name"):
+        with pytest.raises(ValueError, match="not a RefSet"):
             thermo.convert_bdfe(np.array([59.9]), "pka", w, own)
 
 
@@ -305,8 +306,8 @@ def test_on_set_refuses():
     assert v == 60.0 and v.h_ref == ("Wiedner 2016", "mecn")
     with pytest.raises(TypeError):
         thermo.on_set([59.9, 69.8], "bdfe", w)
-    with pytest.raises(KeyError):
-        thermo.on_set(59.9, "bdfe", {k: w[k] for k in ("dgf_h", "e_h2", "dg_hminus")})
+    with pytest.raises(ValueError, match="not a RefSet"):
+        thermo.on_set(59.9, "bdfe", {k: w.h[k] for k in ("dgf_h", "e_h2", "dg_hminus")})
 
 
 QUANTITIES = ("pka", "potential", "e_vs_h2", "bdfe", "hydricity")
@@ -325,10 +326,10 @@ NO_SET = {"pka_oxidized":           ("pka", "potential", "potential"),
           "e_at_ph_from_e_vs_h2":   ("e_vs_h2", "pka")}
 
 def _calls(name, r):
-    """Return name called on r's h & as a method of RefSet r (convert_bdfe from r to r)"""
+    """Return name called w/ RefSet r & as its method (convert_bdfe from r to r)"""
     if name == "convert_bdfe":
-        return [lambda x: thermo.convert_bdfe(x, "pka", r.h, r.h), lambda x: r.convert_bdfe(x, "pka", r)]
-    return [lambda *x: getattr(thermo, name)(*x, r.h), lambda *x: getattr(r, name)(*x)]
+        return [lambda x: thermo.convert_bdfe(x, "pka", r, r), lambda x: r.convert_bdfe(x, "pka", r)]
+    return [lambda *x: getattr(thermo, name)(*x, r), lambda *x: getattr(r, name)(*x)]
 
 
 ### Check each function refuses a labeled value of every other quantity on the same set in each argument, then its own from DMSO & from Agarwal 2022
@@ -366,7 +367,7 @@ def test_scalar_types_labeled(name, quantities):
     a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
     types = [int, float, np.float16, np.float32, np.float64, np.longdouble,
              np.int8, np.int16, np.int32, np.int64, np.uint8, np.uint16, np.uint32, np.uint64]
-    calls = [lambda x: thermo.convert_bdfe(x, "pka", w.h, a.h), lambda x: w.convert_bdfe(x, "pka", a)] if name == "convert_bdfe" else _calls(name, w)
+    calls = [lambda x: thermo.convert_bdfe(x, "pka", w, a), lambda x: w.convert_bdfe(x, "pka", a)] if name == "convert_bdfe" else _calls(name, w)
     for call in calls:
         for t in types:
             x = call(*[t(1)] * len(quantities))
@@ -377,7 +378,7 @@ def test_scalar_types_labeled(name, quantities):
 
 ### Check convert_bdfe labels a python int, from a made-up set w/ whole-number constants
 def test_whole_number_set():
-    h = {"set": "made up", "solvent": "none", "ref": "none", "c_g": 54}
+    h = thermo.RefSet("made up", "none", "none", c_g=54)
     assert type(thermo.convert_bdfe(85, "pka", h, h)) is thermo.RefValue
 
 
@@ -462,9 +463,9 @@ def test_refset_fixed():
     try:
         for r in sets:
             _fixed(r)
-            assert thermo.convert_bdfe(bdfe, "pka", h, r.h) == bdfe
+            assert thermo.convert_bdfe(bdfe, "pka", h, r) == bdfe
     finally:
-        thermo.H_REF["Agarwal 2022"]["water"]["e_h2"] = h["e_h2"]
+        thermo.H_REF["Agarwal 2022"]["water"]["e_h2"] = h.h["e_h2"]
 
 
 ### Check a stored set & the caller's own come back from copy, deepcopy & pickle w/ the same numbers & labels (phenol in water), as fixed as the set
@@ -476,3 +477,72 @@ def test_refset_copy_pickle():
             assert type(r2) is thermo.RefSet and bdfe2 == bdfe and (bdfe2.h_ref, bdfe2.made_from) == (bdfe.h_ref, bdfe.made_from)
             assert r2.pka_from_bdfe(bdfe, 0.79) == r.pka_from_bdfe(bdfe2, 0.79)
             _fixed(r2)
+
+
+def _labeled(x):
+    """Return labeled value x as its number & whole label, so == compares both"""
+    return float(x), x.quantity, x.h_ref, x.ref, x.made_from
+
+
+### Check each function taking a set refuses anything but a RefSet wherever a set goes (h, h_from, h_to & the method's to), w/ a number & an array: a stored set's dict,
+### moved (89.27 for 84.66) & as an object's .h, the caller's own as a dict, a read-only mapping, RefSet.h, a dict w/o names or naming None, C_G w/ the pair (6.48 for 10.0)
+@pytest.mark.parametrize("array", [False, True])
+def test_set_refused(array):
+    x = pytest.importorskip("numpy").array([1.0]) if array else 1.0
+    a = thermo.RefSet("Agarwal 2022", "water", "SHE")
+    calls = [lambda h: thermo.c_g(h), lambda h: thermo.c_hyd(h), lambda h: thermo.on_set(x, "bdfe", h),
+             lambda h: thermo.e_vs_h2_from_pka(x, x, h), lambda h: thermo.bdfe_from_e_vs_h2(x, h), lambda h: thermo.pka_from_bdfe(x, x, h),
+             lambda h: thermo.hydricity_from_pka(x, x, x, h), lambda h: thermo.bdfe_oxidized(x, x, h),
+             lambda h: thermo.convert_bdfe(x, "pka", h, a), lambda h: thermo.convert_bdfe(x, "pka", a, h), lambda h: a.convert_bdfe(x, "pka", h)]
+    for h in [dict(a.h), dict(a.h, e_h2=-0.20), SimpleNamespace(h=dict(a.h, e_h2=-0.20)),
+              {"set": "my water", "solvent": "water", "ref": "SHE", "dgf_h": 52.8, "e_h2": -0.20}, MappingProxyType(dict(a.h)), a.h,
+              {"dgf_h": 52.8, "e_h2": 0.0}, dict(a.h, set=None),
+              {"set": "Agarwal 2022", "solvent": "water", "ref": "SHE", "dgf_h": 52.8, "e_h2": 0.0, "c_g": 57.6}]:
+        for call in calls:
+            with pytest.raises(ValueError, match="not a RefSet"):
+                call(h)
+
+
+### Check get_h_ref gives each stored set as the RefSet of the same names, fixed: same numbers & labels on phenol (0.79 V & pKa 10.0, or 89.5 typed w/ C_G only),
+### on HCo(dppe)2 where the set has a hydride value, & same c_g & c_hyd (KeyError w/o a hydride value)
+def test_get_h_ref_set():
+    for ref_set in thermo.H_REF:
+        for solvent, stored in thermo.H_REF[ref_set].items():
+            results = []
+            for s in (thermo.get_h_ref(ref_set, solvent, stored["ref"]), thermo.RefSet(ref_set, solvent, stored["ref"])):
+                assert type(s) is thermo.RefSet
+                _fixed(s)
+                if "c_g" in stored:
+                    chain = [s.on_set(89.5, "bdfe")]
+                else:
+                    chain = [s.e_vs_h2_from_pka(10.0, 0.79)]
+                    chain.append(s.bdfe_from_e_vs_h2(chain[-1]))
+                chain.append(s.pka_from_bdfe(chain[-1], 0.79))
+                constants = [s.c_g()]
+                if "dg_hminus" in stored:
+                    chain.append(s.hydricity_from_pka(38.9, -2.03, -1.56))
+                    chain.append(s.bdfe_oxidized(chain[-1], -1.16))
+                    chain.append(s.pka_from_bdfe(chain[-1], -1.56))
+                    constants.append(s.c_hyd())
+                else:
+                    with pytest.raises(KeyError):
+                        s.c_hyd()
+                results.append(([_labeled(x) for x in chain], constants))
+            assert results[0] == results[1]
+
+
+### Check each plain function given a RefSet returns what its method returns, number & label (HCo(dppe)2 on Wiedner 2016), convert_bdfe from it to Agarwal 2022 in MeCN
+def test_plain_takes_set():
+    w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
+    a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
+    e, hyd = w.e_vs_h2_from_pka(38.9, -2.03), w.hydricity_from_pka(38.9, -2.03, -1.56)
+    bdfe = w.bdfe_oxidized(hyd, -1.16)
+    assert (thermo.c_g(w), thermo.c_hyd(w)) == (w.c_g(), w.c_hyd())
+    for x, y in [(thermo.on_set(-2.03, "potential", w), w.on_set(-2.03, "potential")),
+                 (thermo.e_vs_h2_from_pka(38.9, -2.03, w), e),
+                 (thermo.bdfe_from_e_vs_h2(e, w), w.bdfe_from_e_vs_h2(e)),
+                 (thermo.pka_from_bdfe(bdfe, -1.56, w), w.pka_from_bdfe(bdfe, -1.56)),
+                 (thermo.hydricity_from_pka(38.9, -2.03, -1.56, w), hyd),
+                 (thermo.bdfe_oxidized(hyd, -1.16, w), bdfe),
+                 (thermo.convert_bdfe(bdfe, "pka", w, a), w.convert_bdfe(bdfe, "pka", a))]:
+        assert _labeled(x) == _labeled(y)

@@ -18,7 +18,7 @@ W = thermo.get_h_ref("Wiedner 2016", "mecn", "Fc+/Fc")
 def test_table1():
     assert thermo.c_g(W) == pytest.approx(53.6, abs=1e-9)                                   # H+ + e- -> H.
     assert thermo.c_hyd(W) == pytest.approx(79.6, abs=1e-9)                                 # H+ + 2e- -> H-
-    assert thermo.c_hyd(W) + 2 * thermo.F * W["e_h2"] == pytest.approx(76.0, abs=1e-9)      # H2 -> H+ + H-
+    assert thermo.c_hyd(W) + 2 * thermo.F * W.h["e_h2"] == pytest.approx(76.0, abs=1e-9)    # H2 -> H+ + H-
 
 
 ### Check [HPt(EtXantphos)2]+ & the PtIII hydride (Schemes 10 & 11)

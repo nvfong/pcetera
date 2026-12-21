@@ -35,7 +35,7 @@ TABLE1 = [("water", "SHE",     "52.8", "0.00",   "52.8"),
 @pytest.mark.parametrize("solvent, ref, dgf_h, e_h2, c_g", TABLE1)
 def test_table1(solvent, ref, dgf_h, e_h2, c_g):
     h = thermo.get_h_ref("Agarwal 2022", solvent, ref)
-    assert (h["dgf_h"], h["e_h2"]) == (float(dgf_h), float(e_h2))
+    assert (h.h["dgf_h"], h.h["e_h2"]) == (float(dgf_h), float(e_h2))
     assert thermo.c_g(h) == pytest.approx(float(c_g), abs=0.5 * _unit(c_g) + 0.06)
 
 
@@ -294,7 +294,7 @@ def test_refset():
     assert bdfe == pytest.approx(84.7, abs=0.05 + thermo.F * D * 10.0)
     assert a.pka_from_bdfe(bdfe, 0.79) == thermo.pka_from_bdfe(bdfe_h, 0.79, h)
     assert a.c_g() == thermo.c_g(h)
-    assert thermo.bdfe_from_e_vs_h2(e, a.h) == a.bdfe_from_e_vs_h2(e_h) == bdfe_h
+    assert thermo.bdfe_from_e_vs_h2(e, a) == a.bdfe_from_e_vs_h2(e_h) == bdfe_h
 
     with pytest.raises(ValueError):
         a.bdfe_from_e_vs_h2(thermo.RefSet("Agarwal 2022", "dmso", "Fc+/Fc").e_vs_h2_from_pka(17.8, -0.674))   # 2,4,6-tBu3-phenol
@@ -363,7 +363,7 @@ def test_float32_in_dmso():
 ### & convert_bdfe w/ pka between the two is refused both ways, labeled or plain
 def test_convert_other_electrode():
     h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
-    m = dict(h, set="made up", ref="SHE + 0.20 V", e_h2=-0.20)
+    m = thermo.RefSet("made up", "water", "SHE + 0.20 V", dgf_h=h.h["dgf_h"], e_h2=-0.20)
     bdfe = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(10.0, 0.79, h), h)
     bdfe_m = thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(10.0, 0.59, m), m)
     assert bdfe == pytest.approx(84.660303, abs=5e-7)
@@ -376,7 +376,7 @@ def test_convert_other_electrode():
 ### Check a BDFE from phenol's E vs H2 (1.38) typed on each set converts w/ e_vs_h2 between the two both ways, same as each set gives directly
 def test_convert_other_electrode_e_vs_h2():
     h = thermo.get_h_ref("Agarwal 2022", "water", "SHE")
-    m = dict(h, set="made up", ref="SHE + 0.20 V", e_h2=-0.20)
+    m = thermo.RefSet("made up", "water", "SHE + 0.20 V", dgf_h=h.h["dgf_h"], e_h2=-0.20)
     bdfe = thermo.bdfe_from_e_vs_h2(thermo.on_set(1.38, "e_vs_h2", h), h)
     bdfe_m = thermo.bdfe_from_e_vs_h2(thermo.on_set(1.38, "e_vs_h2", m), m)
     assert bdfe == pytest.approx(84.623556, abs=5e-7)
