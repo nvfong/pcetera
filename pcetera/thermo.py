@@ -12,7 +12,7 @@ Each one is the free energy of a single transfer, written as a loss:
 Energies in kcal/mol, solution phase, 1 M standard state.
 Absolute reference values (G of H+, e-, H., H-, electrode potential) come from the caller.
 H_REF holds cited relative values (298.15 K), picked by set, solvent & electrode w/ get_h_ref.
-RefSet holds one set, stored or the caller's own w/ constants (dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus, other mixes refused), fixed once made.
+RefSet holds one set, stored or the caller's own w/ constants (dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus, or dgf_h alone, other mixes refused), fixed once made.
 get_h_ref returns a stored one, & functions taking h take only a RefSet (a dict or RefSet.h refused).
 Results from one set should not be combined w/ another (MeCN C_G is 52.65 in Agarwal 2022, 53.6 in Wiedner 2016).
 Functions taking h refuse a result or on_set value of another quantity, or from another set, solvent or electrode (plain numbers, arrays & math on results aren't checked).
@@ -49,6 +49,7 @@ TO_KCAL = {"kcal/mol":  1.0,
 
 ### H+/H./H- reference values per set & solvent
 ### ref: electrode for that solvent's potentials, dgf_h: dGf(H.) in solution (kcal/mol), e_h2: E(H+/H2) in V vs ref
+### dgf_h only where the source gives no E(H+/H2) or C_G (bdfe_from_e_vs_h2 works, anything needing either raises KeyError)
 ### c_g: C_G in kcal/mol, only in sets that give C_G w/o dGf(H.) & E(H+/H2)
 ### dg_hminus: dG of H. + e- -> H- in kcal/mol (C_hyd - C_G), only in sets w/ hydride values
 T_REF = 298.15      # Temperature of all H_REF values (K)
@@ -59,7 +60,10 @@ H_REF = {
                      "dmso":   {"ref": "Fc+/Fc",  "dgf_h": 52.6,  "e_h2": -0.67},     # From a quasi-reversible wave, lower precision (Table 1 footnote)
                      "dmf":    {"ref": "Fc+/Fc",  "dgf_h": 52.3,  "e_h2": -0.662},
                      "meoh":   {"ref": "Fc+/Fc",  "dgf_h": 51.9,  "e_h2": -0.501},
-                     "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343}},
+                     "thf":    {"ref": "Fc+/Fc",  "dgf_h": 52.0,  "e_h2": -0.343},
+                     "benzene": {"ref": "Fc+/Fc", "dgf_h": 52.1},
+                     "ccl4":   {"ref": "Fc+/Fc",  "dgf_h": 51.9},
+                     "hexane": {"ref": "Fc+/Fc",  "dgf_h": 51.7}},
     # Wiedner et al., Chem. Rev. 2016, 116, 8655, Table 1 (2H+ + 2e- -> H2 3.6, H2 -> 2H. 103.6, H. + e- -> H- 26.0)
     "Wiedner 2016": {"mecn":   {"ref": "Fc+/Fc",  "dgf_h": 103.6 / 2,  "e_h2": -3.6 / (2 * F),  "dg_hminus": 26.0}},
     # Warren et al., Chem. Rev. 2010, 110, 6961, Table 1 (C_G only, water vs NHE as printed)
@@ -239,7 +243,7 @@ def convert_bdfe(bdfe_xh, made_from, h_from, h_to):
 class RefSet:
     """h of one set, solvent & electrode w/ the functions taking h as methods, same arguments w/o h
        A stored set by its name (as get_h_ref gives it), or the caller's own by a name not in H_REF & its constants, named as in H_REF:
-       dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus (any other mix refused); nothing in a set can be changed once made"""
+       dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus, or dgf_h alone (any other mix refused); nothing in a set can be changed once made"""
     def __init__(self, ref_set, solvent, ref, **constants):
         if not constants:
             h = H_REF[ref_set][solvent]
@@ -248,8 +252,8 @@ class RefSet:
             h = dict(h, set=ref_set, solvent=solvent)
         elif ref_set in H_REF:
             raise ValueError(f"{ref_set} is a stored set, its constants can't be given")
-        elif set(constants) not in ({"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}):
-            raise ValueError(f"constants {', '.join(sorted(constants))} given, need dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus")
+        elif set(constants) not in ({"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}, {"dgf_h"}):
+            raise ValueError(f"constants {', '.join(sorted(constants))} given, need dgf_h & e_h2, or c_g, each w/ or w/o dg_hminus, or dgf_h alone")
         else:
             h = dict(constants, set=ref_set, solvent=solvent, ref=ref)
         self.__setstate__(h)

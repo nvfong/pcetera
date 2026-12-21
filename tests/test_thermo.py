@@ -396,14 +396,14 @@ def test_refset_refused():
             thermo.RefSet(*args)
         with pytest.raises(ValueError, match="None isn't a name"):
             thermo.RefSet(*["made up" if x == "Agarwal 2022" else x for x in args], c_g=57.6)
-    for solvent in ("water", "benzene"):
+    for solvent in ("water", "made up"):
         with pytest.raises(ValueError, match="stored set"):
             thermo.RefSet("Agarwal 2022", solvent, "SHE", dgf_h=52.8, e_h2=0.0)
     with pytest.raises(KeyError):
         thermo.RefSet("made up", "water", "SHE")
 
     a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
-    allowed = [{"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}]
+    allowed = [{"dgf_h", "e_h2"}, {"dgf_h", "e_h2", "dg_hminus"}, {"c_g"}, {"c_g", "dg_hminus"}, {"dgf_h"}]
     for values in [{"dgf_h": 52.8, "e_h2": 0.0, "c_g": 57.6, "dg_hminus": 26.0}, {"dgf_h": a.h["dgf_h"], "e_h2": a.h["e_h2"], "c_g": a.c_g(), "dg_hminus": 26.0}]:
         refused = 0
         for names in [x for n in range(1, 5) for x in itertools.combinations(values, n)]:
@@ -413,7 +413,7 @@ def test_refset_refused():
             with pytest.raises(ValueError, match="given, need"):
                 thermo.RefSet("made up", "water", "SHE", **{x: values[x] for x in names})
             refused += 1
-        assert refused == 11
+        assert refused == 10
     for constants in [{"dgf_h": 52.8, "e_H2": 0.0}, {"dgf_h": 52.8, "e_h2": 0.0, "dgf": 52.8}]:
         with pytest.raises(ValueError, match="given, need"):
             thermo.RefSet("made up", "water", "SHE", **constants)
@@ -504,7 +504,7 @@ def test_set_refused(array):
 
 
 ### Check get_h_ref gives each stored set as the RefSet of the same names, fixed: same numbers & labels on phenol (0.79 V & pKa 10.0, or 89.5 typed w/ C_G only),
-### on HCo(dppe)2 where the set has a hydride value, & same c_g & c_hyd (KeyError w/o a hydride value)
+### on HCo(dppe)2 where the set has a hydride value, & same c_g & c_hyd (KeyError w/o a hydride value); 1.014 V typed as an E vs H2 w/ dGf(H.) only (KeyError from c_g)
 def test_get_h_ref_set():
     for ref_set in thermo.H_REF:
         for solvent, stored in thermo.H_REF[ref_set].items():
@@ -514,9 +514,16 @@ def test_get_h_ref_set():
                 _fixed(s)
                 if "c_g" in stored:
                     chain = [s.on_set(89.5, "bdfe")]
-                else:
+                elif "e_h2" in stored:
                     chain = [s.e_vs_h2_from_pka(10.0, 0.79)]
                     chain.append(s.bdfe_from_e_vs_h2(chain[-1]))
+                else:
+                    chain = [s.on_set(1.014, "e_vs_h2")]
+                    chain.append(s.bdfe_from_e_vs_h2(chain[-1]))
+                    with pytest.raises(KeyError):
+                        s.c_g()
+                    results.append([_labeled(x) for x in chain])
+                    continue
                 chain.append(s.pka_from_bdfe(chain[-1], 0.79))
                 constants = [s.c_g()]
                 if "dg_hminus" in stored:

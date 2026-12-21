@@ -68,6 +68,80 @@ def test_eq18_rows(name, solvent, ref, e_vs_h2, bdfe):
     assert thermo.bdfe_from_e_vs_h2(float(e_vs_h2), h) == pytest.approx(float(bdfe), abs=0.5 * _unit(bdfe))
 
 
+### Table 1 solvents w/ dGf(H.) only (no E(H+/H2) or C_G), all vs Fc+/Fc: solvent, dGf(H.)
+DGF_H_ONLY = [("benzene", "52.1"), ("ccl4", "51.9"), ("hexane", "51.7")]
+
+### Rows in those solvents (Tables 5 & 6), BDFE cited & E vs H2 from it by eq 18: name, solvent, E vs H2, BDFE
+### Two rows in each solvent, so one solvent's dGf(H.) under another's name is 0.2 or 0.4 off
+DGF_H_ROWS = [("2,4,6-tBu3-phenol",  "benzene", "1.014", "75.5"),    # Table 6
+              ("2,4,6-tBu3-phenol",  "ccl4",    "1.014", "75.3"),
+              ("TEMPOH",             "benzene", "0.508", "63.8"),    # Table 5
+              ("TEMPOH",             "hexane",  "0.508", "63.4"),
+              ("4-oxo-TEMPOH",       "hexane",  "0.542", "64.2"),    # Table 5 footnote h, recommended over 0.412 & 61.2
+              ("4-oxo-TEMPOH",       "ccl4",    "0.594", "65.6")]
+
+### Check each BDFE from its E vs H2, labeled on its solvent
+### Half a printed unit of the BDFE, plus F x half a printed unit of E vs H2
+@pytest.mark.parametrize("name, solvent, e_vs_h2, bdfe", DGF_H_ROWS)
+def test_dgf_h_rows(name, solvent, e_vs_h2, bdfe):
+    x = thermo.bdfe_from_e_vs_h2(float(e_vs_h2), thermo.get_h_ref("Agarwal 2022", solvent, "Fc+/Fc"))
+    assert x == pytest.approx(float(bdfe), abs=0.5 * _unit(bdfe) + thermo.F * 0.5 * _unit(e_vs_h2))
+    assert (x.quantity, x.h_ref) == ("bdfe", ("Agarwal 2022", solvent))
+
+
+### Check Agarwal 2022 stores these & TABLE1's solvents only, each of these w/ dGf(H.) only as printed, on Fc+/Fc (SHE refused)
+### & a BDFE made on one is refused by the other two & by MeCN, & convert_bdfe from it to another of the three is refused
+def test_dgf_h_only():
+    assert set(thermo.H_REF["Agarwal 2022"]) == {x[0] for x in TABLE1 + DGF_H_ONLY}
+    sets = {x[0]: thermo.get_h_ref("Agarwal 2022", x[0], "Fc+/Fc") for x in DGF_H_ONLY}
+    for solvent, dgf_h in DGF_H_ONLY:
+        h = sets[solvent]
+        assert dict(h.h) == {"set": "Agarwal 2022", "solvent": solvent, "ref": "Fc+/Fc", "dgf_h": float(dgf_h)}
+        with pytest.raises(ValueError, match="are vs Fc"):
+            thermo.get_h_ref("Agarwal 2022", solvent, "SHE")
+        bdfe = h.bdfe_from_e_vs_h2(0.508)
+        for other in [sets[x] for x in sets if x != solvent] + [MECN]:
+            with pytest.raises(ValueError, match=f"in {solvent}, h is"):
+                other.on_set(bdfe, "bdfe")
+            with pytest.raises(ValueError, match=f"in {solvent}, h is"):
+                other.pka_from_bdfe(bdfe, 0.0)
+        for other in [sets[x] for x in sets if x != solvent]:
+            with pytest.raises(ValueError, match=f"h_from is in {solvent}"):
+                h.convert_bdfe(bdfe, "e_vs_h2", other)
+
+
+### Check each raises KeyError (no E(H+/H2)) for every call needing E(H+/H2) or C_G, also convert_bdfe w/ pka from or to the caller's own set
+### Then convert_bdfe w/ e_vs_h2 from that own set moves the BDFE by the two dGf(H.), labeled here
+def test_dgf_h_only_raises():
+    for solvent, dgf_h in DGF_H_ONLY:
+        h = thermo.get_h_ref("Agarwal 2022", solvent, "Fc+/Fc")
+        own = thermo.RefSet("made up", solvent, "Fc+/Fc", dgf_h=52.4, e_h2=-0.1)
+        for call in [lambda: h.c_g(), lambda: h.c_hyd(), lambda: h.e_vs_h2_from_pka(10.0, 0.0), lambda: h.pka_from_bdfe(70.0, 0.0),
+                     lambda: h.hydricity_from_pka(10.0, 0.0, 0.0), lambda: h.bdfe_oxidized(50.0, 0.0),
+                     lambda: h.convert_bdfe(70.0, "pka", own), lambda: own.convert_bdfe(70.0, "pka", h)]:
+            with pytest.raises(KeyError, match="e_h2"):
+                call()
+        x = own.convert_bdfe(70.0, "e_vs_h2", h)
+        assert x == pytest.approx(70.0 - 52.4 + float(dgf_h), abs=1e-9) and x.h_ref == ("Agarwal 2022", solvent)
+
+
+### Check the caller's own set w/ dGf(H.) only gives each BDFE above, & TEMPOH's in MeCN, as the stored set w/ that dGf(H.) does,
+### labeled w/ its own name, & raises KeyError (no E(H+/H2)) in MeCN too; dGf(H.) w/ the hydride value & nothing else is refused
+def test_refset_own_dgf_h():
+    for name, solvent, e_vs_h2, bdfe in DGF_H_ROWS + [("TEMPOH", "mecn", "0.60", "66")]:
+        h = thermo.get_h_ref("Agarwal 2022", solvent, "Fc+/Fc")
+        own = thermo.RefSet("my " + solvent, solvent, "Fc+/Fc", dgf_h=h.h["dgf_h"])
+        x = own.bdfe_from_e_vs_h2(float(e_vs_h2))
+        assert x == h.bdfe_from_e_vs_h2(float(e_vs_h2)) and (x.quantity, x.h_ref) == ("bdfe", ("my " + solvent, solvent))
+        for call in [lambda: own.c_g(), lambda: own.c_hyd(), lambda: own.e_vs_h2_from_pka(10.0, 0.0), lambda: own.pka_from_bdfe(70.0, 0.0),
+                     lambda: own.hydricity_from_pka(10.0, 0.0, 0.0), lambda: own.bdfe_oxidized(50.0, 0.0),
+                     lambda: own.convert_bdfe(70.0, "pka", h), lambda: h.convert_bdfe(70.0, "pka", own)]:
+            with pytest.raises(KeyError, match="e_h2"):
+                call()
+    with pytest.raises(ValueError, match="dg_hminus, dgf_h given, need .*, or dgf_h alone$"):
+        thermo.RefSet("my benzene", "benzene", "Fc+/Fc", dgf_h=52.1, dg_hminus=26.0)
+
+
 ### Check 2,4,6-tBu3-phenol in MeCN (Table 6) stays ~0.6 kcal/mol open
 ### pKa (28) extrapolated from DMSO & E (-0.67) back-calculated, vs measured E vs H2 of 0.99
 def test_open_loop_tbu3_mecn():
@@ -81,7 +155,7 @@ def test_refuses():
     with pytest.raises(ValueError):
         thermo.get_h_ref("Agarwal 2022", "dmso", "SHE")
     with pytest.raises(KeyError):
-        thermo.get_h_ref("Agarwal 2022", "benzene", "SHE")
+        thermo.get_h_ref("Agarwal 2022", "made up", "SHE")
     with pytest.raises(KeyError):
         thermo.get_h_ref("made up", "mecn", "Fc+/Fc")
     with pytest.raises(KeyError):
@@ -301,7 +375,7 @@ def test_refset():
     with pytest.raises(ValueError):
         thermo.RefSet("Agarwal 2022", "dmso", "SHE")
     with pytest.raises(KeyError):
-        thermo.RefSet("Agarwal 2022", "benzene", "SHE")
+        thermo.RefSet("Agarwal 2022", "made up", "SHE")
     with pytest.raises(KeyError):
         thermo.RefSet("made up", "mecn", "Fc+/Fc")
     with pytest.raises(KeyError):
