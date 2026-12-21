@@ -49,6 +49,35 @@ def test_co_hydride():
     assert thermo.hydricity_from_pka(pka_co2, e_co1_co0, e_co2_co1, W) == pytest.approx(60.5, abs=0.1)
 
 
+### SI sheet "MH MeCN": Keq of M+ + B + H2 -> MH + BH+ (atm-1) & pKa(BH+), hydricity printed in Table 2 (p. 8663) or 3 (p. 8664)
+KEQ_ROWS = [("[Ni(depp)2H]+",    7.7,      8,      66.3),      # Table 2
+            ("[Ni(dmpp)2H]+",    0.016,    9.4,    60.7),
+            ("[Ni(depe)2H]+",    0.00052,  11.9,   55.3),
+            ("[Ni(dhmpe)2H]+",   4.34,     14.13,  57.6),
+            ("[Ni(dmpe)2H]+",    0.49,     18.8,   49.9),
+            ("[Pt(PNP)2H]+",     790,      18.8,   54.3),      # Table 3
+            ("[Pt(dmpe)2H]+",    0.0089,   23.3,   41.4),
+            ("Rh(PPh2NBn2)2H",   0.05,     33.63,  28.4)]
+
+### Check each hydricity from its Keq & pKa, labeled on this set & made from keq, unrounded
+### Half a printed unit, plus 0.0086 (eq 11's 1.364 vs RT ln10 here, times pKa - log Keq at most)
+@pytest.mark.parametrize("name, keq, pka, hyd", KEQ_ROWS)
+def test_keq_rows(name, keq, pka, hyd):
+    x = thermo.hydricity_from_keq(pka, keq, W)
+    assert x == pytest.approx(hyd, abs=0.059)
+    assert (x.quantity, x.h_ref, x.made_from) == ("hydricity", ("Wiedner 2016", "mecn"), "keq")
+
+
+### Check the BDFE bdfe_oxidized makes from a hydricity from Keq ([Ni(dhmpe)2H]+) is made from keq too, & convert_bdfe refuses it w/ either word
+def test_keq_made_from():
+    a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")
+    bdfe = thermo.bdfe_oxidized(thermo.hydricity_from_keq(14.13, 4.34, W), 0.0, W)
+    assert bdfe.made_from == "keq"
+    for word in ("pka", "e_vs_h2"):
+        with pytest.raises(ValueError, match=f"value made from keq, not {word}"):
+            thermo.convert_bdfe(bdfe, word, W, a)
+
+
 ### Check results on this set are refused w/ Agarwal 2022 values (HCo(dppe)2 numbers)
 def test_refused_by_agarwal():
     a = thermo.get_h_ref("Agarwal 2022", "mecn", "Fc+/Fc")

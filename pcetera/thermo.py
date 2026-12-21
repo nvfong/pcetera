@@ -72,7 +72,10 @@ H_REF = {
                      "mecn":   {"ref": "Fc+/Fc",  "c_g": 54.9},
                      "dmso":   {"ref": "Fc+/Fc",  "c_g": 71.1},
                      "dmf":    {"ref": "Fc+/Fc",  "c_g": 69.7},
-                     "meoh":   {"ref": "Fc+/Fc",  "c_g": 65.3}}}
+                     "meoh":   {"ref": "Fc+/Fc",  "c_g": 65.3}},
+    # Wayner & Parker, Acc. Chem. Res. 1993, 26, 287, p. 289 & Table I (dGf(H.) 52.6, E(H+/H.) -2.48, E(H./H-) -0.55; DMSO, potentials vs the NHE in water, as printed)
+    # An older set, kept for values printed w/ these constants
+    "Wayner 1993":  {"dmso":   {"ref": "NHE",     "dgf_h": 52.6,  "e_h2": 52.6 / F - 2.48,  "dg_hminus": -F * -0.55}}}
 
 
 def to_kcal(value, unit):
@@ -113,7 +116,7 @@ def get_h_ref(ref_set, solvent, ref):
 
 ### Class to mark values w/ their quantity, set, solvent & electrode, & how they were made if known
 class RefValue(float):
-    """Float w/ quantity, h_ref = (set or None, solvent), ref (electrode of a potential, else None) & made_from ("pka", "e_vs_h2" or None)"""
+    """Float w/ quantity, h_ref = (set or None, solvent), ref (electrode of a potential, else None) & made_from ("pka", "e_vs_h2", "keq" or None)"""
 
 
 def _mark(value, quantity, h, made_from=None):
@@ -215,6 +218,14 @@ def hydricity_from_pka(pka_xh, e_red, e_xplus, h):
     return _mark(R * T_REF * LN10 * pka_xh + F * (e_red + e_xplus) + c_hyd(h), "hydricity", h, "pka")
 
 
+def hydricity_from_keq(pka_bh, keq, h):
+    """Return hydricity of MH from pKa(BH+) & Keq of M+ + B + H2 -> MH + BH+ (H2 gas at 1 atm, the rest at 1 M)
+       Keq of H2 generation (MH + BH+ -> M+ + B + H2) is given as 1/Keq, a Keq w/ H2 in M or at another pressure must be converted first"""
+    _check(pka_bh, "pka", h)
+    dg_h2 = c_hyd(h) + 2 * F * h.h["e_h2"]      # H2 -> H+ + H-
+    return _mark(dg_h2 - R * T_REF * LN10 * (pka_bh - math.log10(keq)), "hydricity", h, "keq")
+
+
 def bdfe_oxidized(hydricity_xh, e_xh, h):
     """Return BDFE of XH.+ (XH minus one e-) from the hydricity of XH & E(XH.+/XH)"""
     _check(hydricity_xh, "hydricity", h)
@@ -288,6 +299,9 @@ class RefSet:
 
     def hydricity_from_pka(self, pka_xh, e_red, e_xplus):
         return hydricity_from_pka(pka_xh, e_red, e_xplus, self)
+
+    def hydricity_from_keq(self, pka_bh, keq):
+        return hydricity_from_keq(pka_bh, keq, self)
 
     def bdfe_oxidized(self, hydricity_xh, e_xh):
         return bdfe_oxidized(hydricity_xh, e_xh, self)

@@ -129,7 +129,7 @@ def test_electron_convention():
             assert e_only == pytest.approx(e + delta / thermo.F, abs=1e-9)
 
 
-### Check functions taking h (eq 18, square scheme backwards, Scheme 8, oxidized hydride) vs straight from G
+### Check functions taking h (eq 18, square scheme backwards, Scheme 8, oxidized hydride, H2 heterolysis) vs straight from G
 def test_h_ref_functions():
     rng = random.Random(5)
     for _ in range(N_DRAWS):
@@ -141,11 +141,16 @@ def test_h_ref_functions():
         e_xh = thermo.potential(g["XH"], g["XH.+"], p["e-"], e_ref, n=1)    # E(XH.+/XH)
         bdfe = thermo.bdfe(g["XH"], g["X."], p["H."])
         hyd = thermo.hydricity(g["XH"], g["X+"], p["H-"])
+        g_h2 = 2 * (p["H."] - h.h["dgf_h"])                                     # G(H2) from the set's dGf(H.)
+        g_b = rng.uniform(-400, 400)                                            # Base B & BH+, w/ dG of X+ + B + H2 -> XH + BH+ within 20 (so Keq fits a float)
+        g_bh = g_b + g["X+"] + g_h2 - g["XH"] + rng.uniform(-20, 20)
+        keq = 10 ** ((g["X+"] + g_b + g_h2 - g["XH"] - g_bh) / RTLN10)
 
         assert thermo.bdfe_from_e_vs_h2(thermo.e_vs_h2_from_pka(pka, e_red, h), h) == pytest.approx(bdfe, abs=1e-9)
         assert thermo.pka_from_bdfe(bdfe, e_red, h) == pytest.approx(pka, abs=1e-9)
         assert thermo.hydricity_from_pka(pka, e_red, e_xplus, h) == pytest.approx(hyd, abs=1e-9)
         assert thermo.bdfe_oxidized(hyd, e_xh, h) == pytest.approx(thermo.bdfe(g["XH.+"], g["X+"], p["H."]), abs=1e-9)
+        assert thermo.hydricity_from_keq(thermo.pka(g_bh, g_b, p["H+"]), keq, h) == pytest.approx(hyd, abs=1e-9)
 
 
 ### Move the electrode by d: every potential & E(H+/H2) d lower, hydride value F d higher, dGf(H.) kept
@@ -170,6 +175,7 @@ def test_electrode_moved():
         assert thermo.pka_from_bdfe(bdfe, e_red - d, m) == pytest.approx(thermo.pka_from_bdfe(bdfe, e_red, h), abs=1e-9)
         assert thermo.hydricity_from_pka(pka, e_red - d, e_xplus - d, m) == pytest.approx(thermo.hydricity_from_pka(pka, e_red, e_xplus, h), abs=1e-9)
         assert thermo.bdfe_oxidized(hyd, e_xh - d, m) == pytest.approx(thermo.bdfe_oxidized(hyd, e_xh, h), abs=1e-9)
+        assert thermo.hydricity_from_keq(pka, 4.34, m) == pytest.approx(thermo.hydricity_from_keq(pka, 4.34, h), abs=1e-9)
 
         for x, y, e in [(h, m, e_red), (m, h, e_red - d)]:
             with pytest.raises(ValueError, match="h_from is vs"):
@@ -317,6 +323,7 @@ TAKES_SET = {"e_vs_h2_from_pka":    ("pka", "potential"),
              "bdfe_from_e_vs_h2":   ("e_vs_h2",),
              "pka_from_bdfe":       ("bdfe", "potential"),
              "hydricity_from_pka":  ("pka", "potential", "potential"),
+             "hydricity_from_keq":  ("pka",),
              "bdfe_oxidized":       ("hydricity", "potential"),
              "convert_bdfe":        ("bdfe",)}
 
@@ -326,10 +333,11 @@ NO_SET = {"pka_oxidized":           ("pka", "potential", "potential"),
           "e_at_ph_from_e_vs_h2":   ("e_vs_h2", "pka")}
 
 def _calls(name, r):
-    """Return name called w/ RefSet r & as its method (convert_bdfe from r to r)"""
+    """Return name called w/ RefSet r & as its method (convert_bdfe from r to r, hydricity_from_keq w/ a Keq of 1)"""
     if name == "convert_bdfe":
         return [lambda x: thermo.convert_bdfe(x, "pka", r, r), lambda x: r.convert_bdfe(x, "pka", r)]
-    return [lambda *x: getattr(thermo, name)(*x, r), lambda *x: getattr(r, name)(*x)]
+    keq = [1.0] if name == "hydricity_from_keq" else []
+    return [lambda *x: getattr(thermo, name)(*x, *keq, r), lambda *x: getattr(r, name)(*x, *keq)]
 
 
 ### Check each function refuses a labeled value of every other quantity on the same set in each argument, then its own from DMSO & from Agarwal 2022
@@ -492,7 +500,7 @@ def test_set_refused(array):
     a = thermo.RefSet("Agarwal 2022", "water", "SHE")
     calls = [lambda h: thermo.c_g(h), lambda h: thermo.c_hyd(h), lambda h: thermo.on_set(x, "bdfe", h),
              lambda h: thermo.e_vs_h2_from_pka(x, x, h), lambda h: thermo.bdfe_from_e_vs_h2(x, h), lambda h: thermo.pka_from_bdfe(x, x, h),
-             lambda h: thermo.hydricity_from_pka(x, x, x, h), lambda h: thermo.bdfe_oxidized(x, x, h),
+             lambda h: thermo.hydricity_from_pka(x, x, x, h), lambda h: thermo.hydricity_from_keq(x, 1.0, h), lambda h: thermo.bdfe_oxidized(x, x, h),
              lambda h: thermo.convert_bdfe(x, "pka", h, a), lambda h: thermo.convert_bdfe(x, "pka", a, h), lambda h: a.convert_bdfe(x, "pka", h)]
     for h in [dict(a.h), dict(a.h, e_h2=-0.20), SimpleNamespace(h=dict(a.h, e_h2=-0.20)),
               {"set": "my water", "solvent": "water", "ref": "SHE", "dgf_h": 52.8, "e_h2": -0.20}, MappingProxyType(dict(a.h)), a.h,
@@ -538,7 +546,19 @@ def test_get_h_ref_set():
             assert results[0] == results[1]
 
 
-### Check each plain function given a RefSet returns what its method returns, number & label (HCo(dppe)2 on Wiedner 2016), convert_bdfe from it to Agarwal 2022 in MeCN
+### Check H2 -> H+ + H- (C_hyd + 2F E(H+/H2)) is out of reach w/o E(H+/H2) or the hydride value: hydricity_from_keq raises KeyError naming one the set lacks,
+### on each stored set w/o the hydride value & on the caller's own (C_G alone or w/ the hydride value, dGf(H.) alone or w/ E(H+/H2))
+def test_keq_needs_h2():
+    sets = [thermo.RefSet(r, s, v["ref"]) for r in thermo.H_REF for s, v in thermo.H_REF[r].items() if "dg_hminus" not in v]
+    sets += [thermo.RefSet("made up", "water", "SHE", **c) for c in [{"c_g": 57.6}, {"c_g": 57.6, "dg_hminus": 26.0}, {"dgf_h": 52.8}, {"dgf_h": 52.8, "e_h2": 0.0}]]
+    for s in sets:
+        for call in (lambda: thermo.hydricity_from_keq(10.0, 1.0, s), lambda: s.hydricity_from_keq(10.0, 1.0)):
+            with pytest.raises(KeyError) as e:
+                call()
+            assert e.value.args[0] in ("e_h2", "dg_hminus") and e.value.args[0] not in s.h
+
+
+### Check each plain function given a RefSet returns what its method returns, number & label (HCo(dppe)2 & [Ni(dhmpe)2H]+), convert_bdfe from it to Agarwal 2022 in MeCN
 def test_plain_takes_set():
     w = thermo.RefSet("Wiedner 2016", "mecn", "Fc+/Fc")
     a = thermo.RefSet("Agarwal 2022", "mecn", "Fc+/Fc")
@@ -550,6 +570,7 @@ def test_plain_takes_set():
                  (thermo.bdfe_from_e_vs_h2(e, w), w.bdfe_from_e_vs_h2(e)),
                  (thermo.pka_from_bdfe(bdfe, -1.56, w), w.pka_from_bdfe(bdfe, -1.56)),
                  (thermo.hydricity_from_pka(38.9, -2.03, -1.56, w), hyd),
+                 (thermo.hydricity_from_keq(14.13, 4.34, w), w.hydricity_from_keq(14.13, 4.34)),
                  (thermo.bdfe_oxidized(hyd, -1.16, w), bdfe),
                  (thermo.convert_bdfe(bdfe, "pka", w, a), w.convert_bdfe(bdfe, "pka", a))]:
         assert _labeled(x) == _labeled(y)
